@@ -87,7 +87,7 @@ document.addEventListener('keydown',event=>{
 });
 matchMedia('(min-width:761px)').addEventListener('change',closeMenu);
 
-const shopLabels={ko:{nav:'공식몰 구매하기',buy:'공식몰 구매하기 · 10% 할인 · 무료배송 →'},en:{nav:'Official shop',buy:'Official shop · 10% off · Free shipping in Korea →'},zh:{nav:'官方商店',buy:'官方商店 · 九折 · 韩国境内免运费 →'},ja:{nav:'公式ショップ',buy:'公式ショップ · 10% OFF · 韓国内送料無料 →'}};
+const shopLabels={ko:{nav:'공식몰 구매하기',buy:'공식몰 구매하기 · 10% 할인 · 키링 증정 →'},en:{nav:'Official shop',buy:'Official shop · 10% off + free keyring →'},zh:{nav:'官方商店',buy:'官方商店 · 九折 · 赠钥匙扣 →'},ja:{nav:'公式ショップ',buy:'公式ショップ · 10% OFF · キーリング付き →'}};
 const shopUrl='https://shop.bitterbooks.com/shop';
 for(const menu of [document.querySelector('.footer-nav')]){const link=document.createElement('a');link.href=shopUrl;link.className='official-shop-link';link.textContent=shopLabels.ko.nav;link.style.fontWeight='800';menu.append(link);}
 function openBook(id){
@@ -154,7 +154,7 @@ language.addEventListener('change',()=>{
   document.querySelector('.translated-title').innerHTML=t.heroTitle;
   document.querySelector('.hero').setAttribute('aria-label',t.heroTitle.replaceAll('<br>',' '));
   document.querySelectorAll('.official-shop-link,[data-shop-label="nav"]').forEach(link=>link.textContent=shopLabels[currentLanguage].nav);
-  const shopBenefits={ko:'도서 10% 할인 · 무료배송',en:'10% off books · Free shipping in Korea',zh:'图书九折 · 韩国境内免运费',ja:'書籍10% OFF · 韓国内送料無料'};
+  const shopBenefits={ko:'10% 할인 · 키링 증정 · 무료배송',en:'10% off books · Free keyring · Free shipping in Korea',zh:'图书九折 · 赠钥匙扣 · 韩国境内免运费',ja:'書籍10% OFF · キーリング付き · 韓国内送料無料'};
   document.querySelectorAll('[data-shop-label="benefit"]').forEach(el=>el.textContent=shopBenefits[currentLanguage]);
   if(activeBook)openBook(activeBook);
   closeMenu();
