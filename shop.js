@@ -1,7 +1,7 @@
 (()=>{'use strict';
 const $=s=>document.querySelector(s),form=$('#checkout'),delivery=$('#delivery'),pay=$('#pay'),status=$('#shop-status'),error=$('#pay-error'),pg=$('#pg-form');
 const params=new URLSearchParams(location.search),test=location.pathname==='/shop-test'||location.pathname==='/shop-test.html';
-if(!test&&location.hostname==='shop.bitterbooks.com'&&!params.has('order'))fetch('/api/shop/visit',{method:'POST',headers:{'Content-Type':'text/plain'},body:'shop',credentials:'omit',keepalive:true,referrerPolicy:'no-referrer'}).catch(()=>{});
+if(!test&&location.hostname==='shop.bitterbooks.com'&&!params.has('order'))fetch('/api/shop/visit',{method:'POST',headers:{'Content-Type':'text/plain'},body:'shop',credentials:'omit',keepalive:true}).catch(()=>{});
 const names={book1:'내 손가락 콩이 발가락',book2:'이놈 선생님',sticker:'이놈 선생님 멈춤 스티커 (1+1)'},prices={book1:17820,book2:17820};
 const regular={book1:19800,book2:19800};
 let shippingFees={mainland:0,jeju:0,remote:0};let config={enabled:false},busy=false,sdkPromise;
