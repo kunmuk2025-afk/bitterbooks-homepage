@@ -22,6 +22,7 @@ function renderOrders(){const filter=$('#filter').value,q=$('#search').value.tri
 if(!filtered.length){element('p','해당하는 주문이 없습니다.',orders,'empty');return;}
 for(const o of filtered){const card=element('article','',orders,'order'),test=o.id.startsWith('BQ');element('h3',(test?'[검증 · 발송 금지] ':'')+(title[o.sku]||o.sku)+' × '+o.qty+(o.sku==='sticker'?'세트 · 총 '+o.qty*2+'개':'권'),card);
 element('p',(state[o.status]||o.status)+' · '+won(o.amount)+(o.shipping_surcharge?' · 추가 배송비 '+won(o.shipping_surcharge):''),card);element('p',o.id+' · '+new Date(o.created_at).toLocaleString('ko-KR',{timeZone:'Asia/Seoul'})+' · 알림: '+({sent:'전송 완료',pending:'대기',sending:'전송 중',review:'확인 필요'}[o.alert_state]||'없음'),card,'muted fine');
+if(!test&&o.giftQty>0)element('p','🎁 사은품: 이놈 선생님 키링 '+o.giftQty+'개 (무료 증정)',card,'muted');
 if(!test){element('p',o.name+' / '+o.tel,card);element('p',o.zip+' '+o.address+' '+o.detail,card);}if(o.tracking)element('p','운송장: '+o.tracking,card);
 const actions=element('div','',card,'order-actions');action(actions,'NICEPAY 상태 조회',async()=>{const d=await post('pg-status',{id:o.id});status.textContent='PG 조회: '+({approved:'승인 완료',cancelled:'취소 완료',not_found:'거래 없음'}[d.pgStatus]||d.pgStatus);});
 action(actions,'PG 취소 확인 후 반영',async()=>{if(confirm('NICEPAY에서 실제 취소된 거래인지 조회하고 취소 상태를 반영하시겠습니까?')){await post('reconcile-cancel',{id:o.id,confirmed:true});await load();}});
