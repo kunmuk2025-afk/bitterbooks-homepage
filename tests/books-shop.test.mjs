@@ -37,3 +37,26 @@ test('anonymous homepage and shop views count separately; stats restricted',asyn
  assert.equal(stats.daily.find(r=>r.surface==='shop').views,1);
  assert.equal(stats.total.reduce((n,r)=>n+r.views,0),3);
 });
+test('owner-authorized opening does not claim a real approval; all remaining gates hold',async()=>{
+ const f=fixture();f.env.SHOP_LIVE_VERIFIED='false';f.env.SHOP_LAUNCH_AUTHORIZED='false';
+ assert.equal((await(await f.call('/api/shop/config')).json()).enabled,false);
+ f.env.SHOP_LAUNCH_AUTHORIZED='true';
+ assert.equal((await(await f.call('/api/shop/config')).json()).enabled,true);
+ const {dashboard}=await import('../commerce/shop-api.js');
+ const d=await dashboard(f.env,new Request(origin));
+ assert.equal(d.approvalObserved,false);assert.equal(d.liveVerified,false);
+ f.env.SHOP_TEST_ENABLED='true';assert.equal((await(await f.call('/api/shop/config')).json()).enabled,false);
+ f.env.SHOP_TEST_ENABLED='false';f.env.SHOP_PG_APPROVED='false';assert.equal((await(await f.call('/api/shop/config')).json()).enabled,false);
+ f.env.SHOP_PG_APPROVED='true';f.env.SHOP_POLICY_REVIEWED='false';assert.equal((await(await f.call('/api/shop/config')).json()).enabled,false);
+});
+test('SDK appended authentication response uses padded amount and validates its signature',async()=>{
+ const f=fixture(),fields=await f.create(),original=globalThis.fetch,amt=fields.Amt.padStart(12,'0'),tid='mock-tid-'+fields.Moid,token='mock-token';
+ try{
+ globalThis.fetch=async()=>Response.json({ResultCode:'3001',PayMethod:'CARD',MID:mid,Moid:fields.Moid,TID:tid,Amt:amt,Signature:await hash(tid+mid+amt+key)});
+ const payload=new URLSearchParams({...fields,AuthResultCode:'0000',AuthToken:token,TxTid:tid,NextAppURL:'https://dc1-api.nicepay.co.kr/webapi/pay_process.jsp',NetCancelURL:'https://dc1-api.nicepay.co.kr/webapi/cancel_process.jsp',Signature:await hash(token+mid+amt+key)});
+ payload.append('Amt',amt);
+ assert.equal((await f.call('/api/shop/return',payload.toString(),{'Content-Type':'application/x-www-form-urlencoded'})).status,303);
+ assert.equal(f.db.prepare('SELECT status FROM book_orders WHERE id=?').get(fields.Moid).status,'paid');
+ const {dashboard}=await import('../commerce/shop-api.js');assert.equal((await dashboard(f.env,new Request(origin))).approvalObserved,true);
+ }finally{globalThis.fetch=original;}
+});

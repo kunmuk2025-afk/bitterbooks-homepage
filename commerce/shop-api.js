@@ -13,7 +13,7 @@ const emailConfigured=e=>Boolean(e.ORDER_MAIL_SERVICE&&typeof e.ORDER_MAIL_SERVI
 const regionalFees=e=>({mainland:0,jeju:Number(e.SHOP_JEJU_FEE),remote:Number(e.SHOP_REMOTE_FEE)});
 const validFees=e=>[regionalFees(e).jeju,regionalFees(e).remote].every(n=>Number.isSafeInteger(n)&&n>0&&n<=20000);
 const validPolicy=e=>typeof e.SHOP_POLICY==="string"&&e.SHOP_POLICY.trim().length>=100&&e.SHOP_POLICY_REVIEWED==="true";
-export const enabled=(e,r)=>configured(e,r)&&emailConfigured(e)&&validFees(e)&&validPolicy(e)&&e.SHOP_LIVE_VERIFIED==="true"&&e.SHOP_ENABLED==="true"&&e.SHOP_TEST_ENABLED!=="true";
+export const enabled=(e,r)=>configured(e,r)&&emailConfigured(e)&&validFees(e)&&validPolicy(e)&&(e.SHOP_LIVE_VERIFIED==="true"||e.SHOP_LAUNCH_AUTHORIZED==="true")&&e.SHOP_ENABLED==="true"&&e.SHOP_TEST_ENABLED!=="true";
 const testEnabled=(e,r)=>configured(e,r)&&e.SHOP_ENABLED==="false"&&e.SHOP_TEST_ENABLED==="true";
 export async function hash(s){return Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(s))),n=>n.toString(16).padStart(2,"0")).join("");}
 function eq(a,b){if(typeof a!=="string"||typeof b!=="string"||a.length!==b.length)return false;let v=0;for(let i=0;i<a.length;i++)v|=a.charCodeAt(i)^b.charCodeAt(i);return v===0;}
@@ -80,14 +80,16 @@ async function create(r,e,test=false){
 }
 async function callback(r,e,context){if(origin(e)!==new URL(r.url).origin||!e.SHOP_DB||!e.NICEPAY_MID||!e.NICEPAY_MERCHANT_KEY)return json({error:"unavailable"},503);
  const raw=await readLimited(r,20000);if(raw===null)return json({error:"size"},400);
- const p=new URLSearchParams(raw),id=p.get("Moid")||"";
+ // NICEPAY PC SDK can append response fields alongside the original request.
+ // Validate the last returned value against the stored order and PG signature.
+ const p=new URLSearchParams(raw),get=key=>p.getAll(key).at(-1)||"",id=get("Moid");
  if(!okOrder(id))return json({error:"order"},400);
  const row=await getOrder(e,id);if(!row)return json({error:"not found"},404);
  if(row.status!=="pending")return redirect(r,id);
- if(p.get("AuthResultCode")!=="0000")return redirect(r,id); // never mutate order from an unsigned failure response
- const mid=e.NICEPAY_MID,k=e.NICEPAY_MERCHANT_KEY,token=p.get("AuthToken")||"",tid=p.get("TxTid")||"",amt=p.get("Amt")||"";
- const payUrl=safePGUrl(p.get("NextAppURL"),"pay"),cancelUrl=safePGUrl(p.get("NetCancelURL"),"cancel");
- if(p.get("MID")!==mid||p.get("PayMethod")!=="CARD"||!amountMatches(amt,row.amount)||!token||!tid||token.length>128||tid.length>64||!payUrl||!cancelUrl||!eq((p.get("Signature")||"").toLowerCase(),await hash(token+mid+amt+k)))return json({error:"invalid authentication"},400);
+ if(get("AuthResultCode")!=="0000")return redirect(r,id); // never mutate order from an unsigned failure response
+ const mid=e.NICEPAY_MID,k=e.NICEPAY_MERCHANT_KEY,token=get("AuthToken")||"",tid=get("TxTid")||"",amt=get("Amt")||"";
+ const payUrl=safePGUrl(get("NextAppURL"),"pay"),cancelUrl=safePGUrl(get("NetCancelURL"),"cancel");
+ if(get("MID")!==mid||get("PayMethod")!=="CARD"||!amountMatches(amt,row.amount)||!token||!tid||token.length>128||tid.length>64||!payUrl||!cancelUrl||!eq((get("Signature")||"").toLowerCase(),await hash(token+mid+amt+k)))return json({error:"invalid authentication"},400);
  // D1 compare-and-set + unique TID prevents concurrent duplicate approvals.
  const lock=await e.SHOP_DB.prepare("UPDATE book_orders SET status='approving',tid=?,updated_at=? WHERE id=? AND status='pending'").bind(tid,Date.now(),id).run();if(lock.meta?.changes!==1)return redirect(r,id);
  const payload=async(net=false)=>{const t=edi();return {TID:tid,AuthToken:token,MID:mid,Amt:amt,EdiDate:t,SignData:await hash(token+mid+amt+t+k),CharSet:"utf-8",EdiType:"JSON",...(net?{NetCancel:"1"}:{})};};
@@ -145,12 +147,13 @@ async function visit(r,e){
 export async function dashboard(e,r){
  const today=koreaDay(),since=koreaDay(Date.now()-29*86400000);
  const start=Date.parse(today+"T00:00:00+09:00");
- const [stats,daily,total]=await Promise.all([
+ const [stats,daily,total,approval]=await Promise.all([
   e.SHOP_DB.prepare("SELECT COUNT(CASE WHEN status IN ('paid','preparing','shipped') THEN 1 END) AS paid, COUNT(CASE WHEN status IN ('paid','preparing') THEN 1 END) AS awaiting, COUNT(CASE WHEN status IN ('review','approving') THEN 1 END) AS review, COALESCE(SUM(CASE WHEN status IN ('paid','preparing','shipped') THEN amount ELSE 0 END),0) AS revenue, COALESCE(SUM(CASE WHEN status IN ('paid','preparing','shipped') AND paid_at>=? THEN amount ELSE 0 END),0) AS today_revenue FROM book_orders WHERE id LIKE 'BK%'").bind(start).first(),
   e.SHOP_DB.prepare("SELECT day,surface,views FROM book_page_views WHERE day>=? AND day<=? ORDER BY day").bind(since,today).all(),
-  e.SHOP_DB.prepare("SELECT surface,SUM(views) AS views,MIN(day) AS first_day FROM book_page_views GROUP BY surface").all()
+  e.SHOP_DB.prepare("SELECT surface,SUM(views) AS views,MIN(day) AS first_day FROM book_page_views GROUP BY surface").all(),
+  e.SHOP_DB.prepare("SELECT COUNT(*) AS count FROM book_orders WHERE paid_at IS NOT NULL").first()
  ]);
- return {stats,daily:daily.results||[],total:total.results||[],today,liveEnabled:enabled(e,r),testEnabled:testEnabled(e,r),mailConfigured:emailConfigured(e)};
+ return {stats,daily:daily.results||[],total:total.results||[],today,liveEnabled:enabled(e,r),approvalObserved:Number(approval?.count)>0,liveVerified:e.SHOP_LIVE_VERIFIED==="true",testEnabled:testEnabled(e,r),mailConfigured:emailConfigured(e)};
 }
 async function admin(r,e,route){
  if(!e.SHOP_DB||!sameOrigin(r)||!await verifyAccess(r,e))return json({error:"unauthorized"},401);
