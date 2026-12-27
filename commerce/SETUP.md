@@ -1,16 +1,18 @@
 # 비터북스 공식몰 운영 설정
 
-두 도서 정가 각각 19,800원, 판매가 각각 17,820원, 무료배송. 2026-12-27 YES24 도서별 판매가 대조 및 대표 확인. 기존 NICEPAY 비터북스 SIR 가맹점 사용. 비터케어 결제 프로젝트·주문 DB·가맹점 키와 분리한다.
+두 도서 정가 각각 19,800원, 판매가 각각 17,820원, 일반 지역 무료배송, 제주·도서산간 추가 배송비. 2026-12-27 YES24 도서별 판매가 대조 및 대표 확인. 기존 NICEPAY 비터북스 SIR 가맹점 사용. 비터케어 결제 프로젝트·주문 DB·가맹점 키와 분리한다.
 
 1. GitHub Pages 홈페이지를 그대로 두고 동일 저장소의 Cloudflare Pages 프로젝트에 `shop.bitterbooks.com`을 연결한다. 빌드 명령 없음, 출력 경로 `.`. `_worker.js`가 API를 처리한다. 기존 도메인/DNS 레코드는 변경하지 않는다.
 2. 별도 D1 `bitterbooks-orders-db`를 만들고 `commerce/schema.sql` 적용 후 `SHOP_DB` 이름으로 바인딩한다.
 3. `SHOP_ORIGIN`, `ADMIN_ORIGIN`은 `https://shop.bitterbooks.com`. `NICEPAY_MID`는 기존 비터북스 MID, `NICEPAY_MERCHANT_KEY`는 해당 MID의 유효한 운영 키를 Secret으로 직접 등록한다. 다른 가맹점 키를 재사용하지 않는다. 기존 MID에 새 결제 주소와 카드·간편결제 방식이 승인되었는지 NICEPAY에 확인한다.
 4. Cloudflare Access 애플리케이션을 `/shop-admin*`, `/shop-test*`, `/api/admin/*`에 적용한다. 이메일 OTP로 승인된 담당자만 허용. `ACCESS_ISSUER`, `ACCESS_AUD`, `ADMIN_EMAIL`을 등록한다. 서버도 JWT 서명·발급자·대상·이메일·유효기간을 자체 검증한다. 인증되지 않은 관리자 API는 거부한다.
-5. `SHOP_POLICY`에 실제 판매자 정보, 국내 무료배송 및 발송 기간, 교환·반품·환불 절차와 비용, 개인정보 수집 목적/항목·보유·파기·위탁 및 고객센터를 검토하여 등록한다. `SHOP_POLICY_REVIEWED=true`는 확인 후 설정한다. 전자상거래 운영 및 가맹점 요건 확인 전 고객에게 오픈하지 않는다.
-6. Cloudflare Email Sending에 비터북스 발신 주소, 검증된 수신 주소를 설정한 뒤 `EMAIL_ACCOUNT_ID`, `EMAIL_FROM`, `ORDER_EMAIL`, `EMAIL_API_TOKEN`(Secret)을 설정한다. 비터케어 알림 설정을 수정하지 않는다. 주문 알림에는 주문번호/상품/수량/금액만 포함하며 고객 배송정보는 보호된 주문 관리 화면에서 확인한다.
+5. `SHOP_POLICY`에 실제 판매자 정보, 일반 지역 무료배송, 제주·도서산간 추가 배송비 및 발송 기간, 교환·반품·환불 절차와 비용, 개인정보 수집 목적/항목·보유·파기·위탁 및 고객센터를 검토하여 등록한다. `SHOP_POLICY_REVIEWED=true`는 확인 후 설정한다. 전자상거래 운영 및 가맹점 요건 확인 전 고객에게 오픈하지 않는다.
+6. Cloudflare Email Sending의 비공개 `bitterbooks-order-mail` Worker와 `ORDER_MAIL_SERVICE` 서비스 바인딩을 설정한다. 공개 및 미리보기 URL은 비활성화하고 발신·수신 주소를 비터북스 전용으로 제한한다. 계정 전체 API 토큰을 만들지 않는다. 비터케어 알림 설정을 수정하지 않는다. 주문 알림에는 주문번호/상품/수량/금액만 포함하며 고객 배송정보는 보호된 주문 관리 화면에서 확인한다.
 7. 기본값 `SHOP_ENABLED=false`, `SHOP_TEST_ENABLED=false`, `SHOP_LIVE_VERIFIED=false`, `SHOP_PG_APPROVED=false`. NICEPAY 확인 후 `SHOP_PG_APPROVED=true`, `SHOP_TEST_ENABLED=true`로 관리자만 `/shop-test`에서 17,820원 승인·취소 검증. 실제 테스트 결제는 담당자가 직접 진행한다. 배송 없음. PC/모바일 카드 및 가맹점에 활성화된 간편결제 확인, 승인/취소 및 관리자 주문 상태/알림 확인. 결제처에서 제공되지 않는 간편결제 브랜드는 보장하지 않는다.
 8. 실제 승인·취소·알림 및 정책 검증 후 `SHOP_TEST_ENABLED=false`, `SHOP_LIVE_VERIFIED=true`, `SHOP_POLICY_REVIEWED=true`, `SHOP_ENABLED=true`. 이 조건을 충족하기 전에는 결제 UI 입력/승인이 차단되고 공식몰에서 결제 준비 상태를 표시한다. 테스트 DB/키/데이터는 운영과 분리한다.
 9. 발송 전 NICEPAY 관리자와 주문 상태 및 재고 대조, 주문 관리 화면에서 배송 준비 및 운송장 기록. 환불은 NICEPAY 관리자에서 수행하고 취소 조회 후 사이트 주문 상태를 반영한다. `review`/`approving` 상태는 재승인하지 않고 관리자 대사. 미결제 정보 삭제와 법정 주문기록 보존은 확정된 개인정보 정책에 맞추어 운영한다.
+
+배송 추가금 설정: `SHOP_JEJU_FEE`, `SHOP_REMOTE_FEE` 원 단위 양의 정수. 기존 D1에는 `ALTER TABLE book_orders ADD COLUMN shipping_surcharge INTEGER NOT NULL DEFAULT 0 CHECK(shipping_surcharge BETWEEN 0 AND 20000);`를 한 번만 실행한다. 배송 지역과 우편번호·주소를 확인하고 추가금을 주문에 저장한다.
 
 스티커는 오픈 기념 1+1으로 판매하며 기존 판매가 확인 후 `STICKER_PRICE`(원 단위 정수), `STICKER_PRICE_CONFIRMED=true`를 설정한다. 1세트 결제 시 2개를 발송한다. 가격 미확정 시 주문 불가.
 

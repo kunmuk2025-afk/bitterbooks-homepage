@@ -3,7 +3,7 @@ CREATE TABLE IF NOT EXISTS book_orders (
  unit_price INTEGER NOT NULL, shipping INTEGER NOT NULL CHECK(shipping=0), amount INTEGER NOT NULL,
  name TEXT NOT NULL, tel TEXT NOT NULL, zip TEXT NOT NULL, address TEXT NOT NULL, detail TEXT NOT NULL DEFAULT '',
  status TEXT NOT NULL CHECK(status IN ('pending','approving','paid','review','cancelled','failed','preparing','shipped')),
- tid TEXT UNIQUE, tracking TEXT, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL, paid_at INTEGER, policy_revision TEXT NOT NULL
+ tid TEXT UNIQUE, tracking TEXT, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL, paid_at INTEGER, policy_revision TEXT NOT NULL, shipping_surcharge INTEGER NOT NULL DEFAULT 0 CHECK(shipping_surcharge BETWEEN 0 AND 20000)
 );
 CREATE INDEX IF NOT EXISTS book_orders_status_date ON book_orders(status,created_at DESC);
 CREATE TABLE IF NOT EXISTS book_order_alerts (

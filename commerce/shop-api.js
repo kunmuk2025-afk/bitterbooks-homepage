@@ -9,9 +9,11 @@ const isTest=id=>id.startsWith("BQ");
 const str=(x,max)=>typeof x==="string"?x.trim().slice(0,max):"";
 const origin=e=>typeof e.SHOP_ORIGIN==="string"?e.SHOP_ORIGIN.replace(/\/$/,""):"";
 const configured=(e,r)=>Boolean(e.SHOP_PG_APPROVED==="true"&&e.SHOP_DB&&e.NICEPAY_MID==="SR0te0002m"&&typeof e.NICEPAY_MERCHANT_KEY==="string"&&e.NICEPAY_MERCHANT_KEY.length>=32&&origin(e)==="https://shop.bitterbooks.com"&&origin(e)===new URL(r.url).origin&&e.ADMIN_ORIGIN===origin(e)&&e.ACCESS_AUD&&e.ACCESS_ISSUER&&e.ADMIN_EMAIL);
-const emailConfigured=e=>Boolean(/^[a-f0-9]{32}$/.test(e.EMAIL_ACCOUNT_ID||"")&&e.EMAIL_API_TOKEN&&e.EMAIL_FROM&&e.ORDER_EMAIL&&/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e.ORDER_EMAIL));
+const emailConfigured=e=>Boolean(e.ORDER_MAIL_SERVICE&&typeof e.ORDER_MAIL_SERVICE.fetch==="function");
+const regionalFees=e=>({mainland:0,jeju:Number(e.SHOP_JEJU_FEE),remote:Number(e.SHOP_REMOTE_FEE)});
+const validFees=e=>[regionalFees(e).jeju,regionalFees(e).remote].every(n=>Number.isSafeInteger(n)&&n>0&&n<=20000);
 const validPolicy=e=>typeof e.SHOP_POLICY==="string"&&e.SHOP_POLICY.trim().length>=100&&e.SHOP_POLICY_REVIEWED==="true";
-export const enabled=(e,r)=>configured(e,r)&&emailConfigured(e)&&validPolicy(e)&&e.SHOP_LIVE_VERIFIED==="true"&&e.SHOP_ENABLED==="true"&&e.SHOP_TEST_ENABLED!=="true";
+export const enabled=(e,r)=>configured(e,r)&&emailConfigured(e)&&validFees(e)&&validPolicy(e)&&e.SHOP_LIVE_VERIFIED==="true"&&e.SHOP_ENABLED==="true"&&e.SHOP_TEST_ENABLED!=="true";
 const testEnabled=(e,r)=>configured(e,r)&&e.SHOP_ENABLED==="false"&&e.SHOP_TEST_ENABLED==="true";
 export async function hash(s){return Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(s))),n=>n.toString(16).padStart(2,"0")).join("");}
 function eq(a,b){if(typeof a!=="string"||typeof b!=="string"||a.length!==b.length)return false;let v=0;for(let i=0;i<a.length;i++)v|=a.charCodeAt(i)^b.charCodeAt(i);return v===0;}
@@ -63,15 +65,16 @@ function validText(x,min,max){return typeof x==="string"&&x.trim().length>=min&&
 async function create(r,e,test=false){
  if(!(test?testEnabled(e,r):enabled(e,r)))return json({error:"checkout_disabled"},503);
  if(!sameOrigin(r))return json({error:"origin"},403);
- const d=await parseJSON(r),sku=d.sku,qty=d.qty;let amount;
+ const d=await parseJSON(r),sku=d.sku,qty=d.qty;let amount,shipping=0;
+ if(!test){const fees=regionalFees(e);if(!Object.hasOwn(fees,d.region))return json({error:"shipping_region"},400);shipping=fees[d.region];const addr=str(d.address,180);if((/^63\d{3}$/.test(d.zip||"")||/^제주/.test(addr))&&d.region==="mainland")return json({error:"shipping_region"},400);if(/^(울릉|전남 신안군|전라남도 신안군|인천 옹진군|인천광역시 옹진군)/.test(addr)&&d.region!=="remote")return json({error:"shipping_region"},400); }
  if(test&&(sku!=="book1"||qty!==1||d.agree!=="yes"))return json({error:"test cart"},400);
- try{amount=price(sku,qty,0,e);}catch{return json({error:"cart"},400);}
+ try{amount=price(sku,qty,shipping,e);}catch{return json({error:"cart"},400);}
  if(d.expectedAmount!==amount)return json({error:"price_changed"},409);
  const tel=str(d.tel,30).replace(/[- ]/g,"");
  if(!/^01\d{8,9}$/.test(tel)||(!test&&(!validText(d.name,1,40)||!/^\d{5}$/.test(d.zip||"")||!validText(d.address,5,180)||(d.detail&&!validText(d.detail,1,100))||d.agree!=="yes")))return json({error:"delivery"},400);
  try{await e.SHOP_DB.prepare("SELECT order_id,state FROM book_order_alerts LIMIT 0").all();}catch{return json({error:"database_setup_required"},503);}
  const id=(test?"BQ":"BK")+crypto.randomUUID().replace(/-/g,"").toUpperCase(),now=Date.now();
- await e.SHOP_DB.prepare("INSERT INTO book_orders(id,sku,qty,unit_price,shipping,amount,name,tel,zip,address,detail,status,created_at,updated_at,policy_revision) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)").bind(id,sku,qty,catalog(e)[sku],0,amount,test?"관리자 검증(발송금지)":d.name.trim(),test?"":tel,test?"":d.zip,test?"":d.address.trim(),test?"":str(d.detail,100),"pending",now,now,await hash(test?"BitterBooks admin-only PG verification; no fulfillment":e.SHOP_POLICY)).run();
+ await e.SHOP_DB.prepare("INSERT INTO book_orders(id,sku,qty,unit_price,shipping,amount,name,tel,zip,address,detail,status,created_at,updated_at,policy_revision,shipping_surcharge) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)").bind(id,sku,qty,catalog(e)[sku],0,amount,test?"관리자 검증(발송금지)":d.name.trim(),test?"":tel,test?"":d.zip,test?"":d.address.trim(),test?"":str(d.detail,100),"pending",now,now,await hash(test?"BitterBooks admin-only PG verification; no fulfillment":e.SHOP_POLICY),shipping).run();
  const t=edi(),amt=String(amount),mid=e.NICEPAY_MID,k=e.NICEPAY_MERCHANT_KEY;
  return json({fields:{GoodsName:"BitterBooks "+(sku==="sticker"?"Sticker 1+1":sku==="book1"?"01":"02")+" x"+qty,Amt:amt,MID:mid,EdiDate:t,Moid:id,SignData:await hash(t+mid+amt+k),PayMethod:"CARD",ReturnURL:origin(e)+"/api/shop/return",BuyerTel:tel,GoodsCl:"1",TransType:"0",NpLang:"KO",CharSet:"utf-8"}});
 }
@@ -110,12 +113,12 @@ async function lookup(r,e){
  if(!e.SHOP_DB||origin(e)!==new URL(r.url).origin||!sameOrigin(r))return json({error:"unavailable"},403);
  const d=await parseJSON(r);if(!okOrder(d.order))return json({error:"order"},400);
  const row=await getOrder(e,d.order);if(!row)return json({error:"order"},404);
- return json({status:row.status,amount:row.amount,sku:row.sku,qty:row.qty,tracking:row.tracking||null,test:isTest(row.id)});
+ return json({status:row.status,amount:row.amount,sku:row.sku,qty:row.qty,shipping:row.shipping_surcharge||0,tracking:row.tracking||null,test:isTest(row.id)});
 }
 async function sendEmail(e,subject,text){
  if(!emailConfigured(e))throw Error("configuration");
- const data=await postJSON("https://api.cloudflare.com/client/v4/accounts/"+e.EMAIL_ACCOUNT_ID+"/email/sending/send",{headers:{"Authorization":"Bearer "+e.EMAIL_API_TOKEN,"Content-Type":"application/json"},body:JSON.stringify({from:e.EMAIL_FROM,to:[e.ORDER_EMAIL],subject,text})});
- if(data.success!==true)throw Error("email not accepted");
+ const response=await e.ORDER_MAIL_SERVICE.fetch("https://bitterbooks-order-mail.internal/notify",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({subject,text})});
+ if(!response.ok||(await response.json()).ok!==true)throw Error("email not accepted");
 }
 async function sendAlert(e,id){
  try{
@@ -124,7 +127,7 @@ async function sendAlert(e,id){
   if(lock.meta?.changes!==1)return;
   let state="review";
   try{
-   await sendEmail(e,isTest(id)?"[비터북스] 검증 결제 (발송 금지)":"[비터북스] 신규 주문 접수",id+"\n상품: "+TITLES[row.sku]+" × "+row.qty+(row.sku==="sticker"?"세트 (총 "+row.qty*2+"개, 1+1)":"권")+"\n결제 금액: "+row.amount+"원\n관리자에서 주문 확인.");
+   await sendEmail(e,isTest(id)?"[비터북스] 검증 결제 (발송 금지)":"[비터북스] 신규 주문 접수",id+"\n상품: "+TITLES[row.sku]+" × "+row.qty+(row.sku==="sticker"?"세트 (총 "+row.qty*2+"개, 1+1)":"권")+"\n결제 금액: "+row.amount+"원\n추가 배송비: "+(row.shipping_surcharge||0)+"원\n관리자에서 주문 확인.");
    state="sent";
   }catch{}
   await e.SHOP_DB.prepare("UPDATE book_order_alerts SET state=?,updated_at=? WHERE order_id=? AND state='sending'").bind(state,Date.now(),id).run();
@@ -132,7 +135,7 @@ async function sendAlert(e,id){
 }
 async function admin(r,e,route){
  if(!e.SHOP_DB||!sameOrigin(r)||!await verifyAccess(r,e))return json({error:"unauthorized"},401);
- if(route==="test-config")return json({enabled:testEnabled(e,r),prices:PRICES,shipping:0});
+ if(route==="test-config")return json({enabled:testEnabled(e,r),prices:PRICES,shipping:0,shippingFees:{mainland:0,jeju:0,remote:0}});
  if(route==="test-create")return await create(r,e,true);
  if(route==="test-email"){const d=await parseJSON(r);if(d.confirmed!==true)return json({error:"confirmation"},409);try{await sendEmail(e,"[비터북스] 주문 알림 연결 테스트","테스트 알림입니다. 실제 주문이나 결제는 발생하지 않았습니다.");return json({ok:true});}catch{return json({error:"email failed"},502);}}
  if(route==="list"){const data=await e.SHOP_DB.prepare("SELECT o.*,a.state AS alert_state FROM book_orders o LEFT JOIN book_order_alerts a ON a.order_id=o.id WHERE o.status!='pending' ORDER BY o.created_at DESC LIMIT 100").all();return json({orders:data.results||[],liveEnabled:enabled(e,r)});}
@@ -158,7 +161,7 @@ async function admin(r,e,route){
 export async function onRequest({request:r,env:e,context}){
  try{
  const path=new URL(r.url).pathname;
- if(r.method==="GET"&&path==="/api/shop/config")return json({enabled:enabled(e,r),prices:catalog(e),shipping:0});
+ if(r.method==="GET"&&path==="/api/shop/config")return json({enabled:enabled(e,r),prices:catalog(e),shipping:0,shippingFees:validFees(e)?regionalFees(e):null});
  if(r.method==="GET"&&path==="/api/shop/policy")return new Response(validPolicy(e)?e.SHOP_POLICY:"판매 약관 및 개인정보 처리 안내를 준비하고 있습니다.",{headers:{...HDR,"Content-Type":"text/plain; charset=utf-8"}});
  if(r.method==="POST"&&path==="/api/shop/create")return await create(r,e);
  if(r.method==="POST"&&path==="/api/shop/return")return await callback(r,e,context);
