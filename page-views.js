@@ -1,0 +1,1 @@
+(()=>{'use strict';if(!['www.bitterbooks.com','bitterbooks.com'].includes(location.hostname))return;fetch('https://shop.bitterbooks.com/api/shop/visit',{method:'POST',headers:{'Content-Type':'text/plain'},body:'homepage',credentials:'omit',keepalive:true,referrerPolicy:'no-referrer'}).catch(()=>{});})();
