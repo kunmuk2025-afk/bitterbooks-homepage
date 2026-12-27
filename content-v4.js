@@ -99,6 +99,11 @@ function openBook(id){
   document.querySelector('#book-editorial').innerHTML=`<h3>${copy[1]}</h3><p>${copy[2]}</p><h3>${copy[3]}</h3><ul>${copy[4].split('|').map(s=>`<li>${s}</li>`).join('')}</ul><h3>${copy[5]}</h3><ol>${copy[6].split('|').map(s=>`<li>${s}</li>`).join('')}</ol>`;
   document.querySelector('#dialog-coupang').href=book.url;
   document.querySelector('#dialog-yes24').href=book.yes24;
+  const purchaseLinks=document.querySelector('.purchase-links');
+  let official=document.querySelector('#dialog-official');
+  if(!official){official=document.createElement('a');official.id='dialog-official';official.className='button primary';purchaseLinks.prepend(official);document.querySelector('#dialog-coupang').className='button secondary';}
+  official.href='https://shop.bitterbooks.com/shop?book='+encodeURIComponent(id);
+  official.textContent={ko:'공식몰에서 구매하기 · 17,820원 / 무료배송',en:'Official shop · ₩17,820 / Free shipping in Korea',zh:'官方商店 · ₩17,820 / 韩国境内免运费',ja:'公式ショップ · ₩17,820 / 韓国内送料無料'}[currentLanguage]||'공식몰 구매하기';
   document.querySelector('#purchase-panel').hidden=true;
   document.querySelector('#show-purchase').setAttribute('aria-expanded','false');
   if(!bookDialog.open)bookDialog.showModal();
@@ -160,3 +165,4 @@ language.addEventListener('change',()=>{
   if(activeBook)openBook(activeBook);
   closeMenu();
 });
+
