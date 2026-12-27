@@ -2,6 +2,7 @@ import {onRequest} from './commerce/shop-api.js';
 import {verifyAccess} from './commerce/access-auth.js';
 export default {async fetch(request,env,context){
  const u=new URL(request.url),p=u.pathname;
+ if(p==='/')return Response.redirect(new URL('/shop'+u.search,u),302);
  if(p.startsWith('/api/'))return onRequest({request,env,context});
  if(p.startsWith('/shop-admin')||p.startsWith('/shop-test')){
   if(!await verifyAccess(request,env))return new Response('Not authorized',{status:403,headers:{'Cache-Control':'no-store'}});

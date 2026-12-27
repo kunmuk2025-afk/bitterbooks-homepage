@@ -1,5 +1,5 @@
 CREATE TABLE IF NOT EXISTS book_orders (
- id TEXT PRIMARY KEY, sku TEXT NOT NULL CHECK(sku IN ('book1','book2')), qty INTEGER NOT NULL CHECK(qty BETWEEN 1 AND 5),
+ id TEXT PRIMARY KEY, sku TEXT NOT NULL CHECK(sku IN ('book1','book2','sticker')), qty INTEGER NOT NULL CHECK(qty BETWEEN 1 AND 5),
  unit_price INTEGER NOT NULL, shipping INTEGER NOT NULL CHECK(shipping=0), amount INTEGER NOT NULL,
  name TEXT NOT NULL, tel TEXT NOT NULL, zip TEXT NOT NULL, address TEXT NOT NULL, detail TEXT NOT NULL DEFAULT '',
  status TEXT NOT NULL CHECK(status IN ('pending','approving','paid','review','cancelled','failed','preparing','shipped')),

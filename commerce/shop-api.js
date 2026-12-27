@@ -1,7 +1,7 @@
 // BitterBooks NICEPAY SIR integration. Merchant keys and delivery data are never static assets.
 import {verifyAccess} from './access-auth.js';
 export const PRICES=Object.freeze({book1:17820,book2:17820});
-export const TITLES=Object.freeze({book1:'내 손가락 콩이 발가락',book2:'이놈 선생님'});
+export const TITLES=Object.freeze({book1:'내 손가락 콩이 발가락',book2:'이놈 선생님',sticker:'이놈 선생님 멈춤 스티커 (1+1)'});
 const HDR={"Cache-Control":"no-store","X-Content-Type-Options":"nosniff","Referrer-Policy":"no-referrer"};
 const json=(x,status=200)=>new Response(JSON.stringify(x),{status,headers:{...HDR,"Content-Type":"application/json; charset=utf-8"}});
 const okOrder=x=>typeof x==="string"&&/^B[KQ][A-F0-9]{32}$/.test(x);
@@ -16,7 +16,8 @@ const testEnabled=(e,r)=>configured(e,r)&&e.SHOP_ENABLED==="false"&&e.SHOP_TEST_
 export async function hash(s){return Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(s))),n=>n.toString(16).padStart(2,"0")).join("");}
 function eq(a,b){if(typeof a!=="string"||typeof b!=="string"||a.length!==b.length)return false;let v=0;for(let i=0;i<a.length;i++)v|=a.charCodeAt(i)^b.charCodeAt(i);return v===0;}
 function edi(){return new Date(Date.now()+9*3600000).toISOString().slice(0,19).replace(/\D/g,"");}
-export function price(sku,qty,shipping){if(!Object.hasOwn(PRICES,sku)||!Number.isInteger(qty)||qty<1||qty>5||!Number.isSafeInteger(shipping)||shipping<0)throw Error("invalid cart");return PRICES[sku]*qty+shipping;}
+export function catalog(e={}){const p=Number(e.STICKER_PRICE);return Number.isSafeInteger(p)&&p>0&&p<=100000&&e.STICKER_PRICE_CONFIRMED==='true'?{...PRICES,sticker:p}:PRICES;}
+export function price(sku,qty,shipping,e={}){const prices=catalog(e);if(!Object.hasOwn(prices,sku)||!Number.isInteger(qty)||qty<1||qty>5||!Number.isSafeInteger(shipping)||shipping<0)throw Error("invalid cart");return prices[sku]*qty+shipping;}
 export function safePGUrl(url,kind){const allowed=new Set(["dc1-api.nicepay.co.kr","dc2-api.nicepay.co.kr","webapi.nicepay.co.kr","pg-api.nicepay.co.kr"]);try{const u=new URL(url);const path=kind==="pay"?"/webapi/pay_process.jsp":"/webapi/cancel_process.jsp";return u.protocol==="https:"&&allowed.has(u.hostname)&&!u.username&&!u.password&&!u.port&&!u.search&&!u.hash&&u.pathname===path?u.href:null;}catch{return null;}}
 function amountMatches(x,n){return typeof x==="string"&&/^\d{1,12}$/.test(x)&&Number(x)===n;}
 // Never follow a redirect containing a signed request or email API token.
@@ -64,15 +65,15 @@ async function create(r,e,test=false){
  if(!sameOrigin(r))return json({error:"origin"},403);
  const d=await parseJSON(r),sku=d.sku,qty=d.qty;let amount;
  if(test&&(sku!=="book1"||qty!==1||d.agree!=="yes"))return json({error:"test cart"},400);
- try{amount=price(sku,qty,0);}catch{return json({error:"cart"},400);}
+ try{amount=price(sku,qty,0,e);}catch{return json({error:"cart"},400);}
  if(d.expectedAmount!==amount)return json({error:"price_changed"},409);
  const tel=str(d.tel,30).replace(/[- ]/g,"");
  if(!/^01\d{8,9}$/.test(tel)||(!test&&(!validText(d.name,1,40)||!/^\d{5}$/.test(d.zip||"")||!validText(d.address,5,180)||(d.detail&&!validText(d.detail,1,100))||d.agree!=="yes")))return json({error:"delivery"},400);
  try{await e.SHOP_DB.prepare("SELECT order_id,state FROM book_order_alerts LIMIT 0").all();}catch{return json({error:"database_setup_required"},503);}
  const id=(test?"BQ":"BK")+crypto.randomUUID().replace(/-/g,"").toUpperCase(),now=Date.now();
- await e.SHOP_DB.prepare("INSERT INTO book_orders(id,sku,qty,unit_price,shipping,amount,name,tel,zip,address,detail,status,created_at,updated_at,policy_revision) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)").bind(id,sku,qty,PRICES[sku],0,amount,test?"관리자 검증(발송금지)":d.name.trim(),test?"":tel,test?"":d.zip,test?"":d.address.trim(),test?"":str(d.detail,100),"pending",now,now,await hash(test?"BitterBooks admin-only PG verification; no fulfillment":e.SHOP_POLICY)).run();
+ await e.SHOP_DB.prepare("INSERT INTO book_orders(id,sku,qty,unit_price,shipping,amount,name,tel,zip,address,detail,status,created_at,updated_at,policy_revision) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)").bind(id,sku,qty,catalog(e)[sku],0,amount,test?"관리자 검증(발송금지)":d.name.trim(),test?"":tel,test?"":d.zip,test?"":d.address.trim(),test?"":str(d.detail,100),"pending",now,now,await hash(test?"BitterBooks admin-only PG verification; no fulfillment":e.SHOP_POLICY)).run();
  const t=edi(),amt=String(amount),mid=e.NICEPAY_MID,k=e.NICEPAY_MERCHANT_KEY;
- return json({fields:{GoodsName:"BitterBooks "+(sku==="book1"?"01":"02")+" x"+qty,Amt:amt,MID:mid,EdiDate:t,Moid:id,SignData:await hash(t+mid+amt+k),PayMethod:"CARD",ReturnURL:origin(e)+"/api/shop/return",BuyerTel:tel,GoodsCl:"1",TransType:"0",NpLang:"KO",CharSet:"utf-8"}});
+ return json({fields:{GoodsName:"BitterBooks "+(sku==="sticker"?"Sticker 1+1":sku==="book1"?"01":"02")+" x"+qty,Amt:amt,MID:mid,EdiDate:t,Moid:id,SignData:await hash(t+mid+amt+k),PayMethod:"CARD",ReturnURL:origin(e)+"/api/shop/return",BuyerTel:tel,GoodsCl:"1",TransType:"0",NpLang:"KO",CharSet:"utf-8"}});
 }
 async function callback(r,e,context){if(origin(e)!==new URL(r.url).origin||!e.SHOP_DB||!e.NICEPAY_MID||!e.NICEPAY_MERCHANT_KEY)return json({error:"unavailable"},503);
  const raw=await readLimited(r,20000);if(raw===null)return json({error:"size"},400);
@@ -123,7 +124,7 @@ async function sendAlert(e,id){
   if(lock.meta?.changes!==1)return;
   let state="review";
   try{
-   await sendEmail(e,isTest(id)?"[비터북스] 검증 결제 (발송 금지)":"[비터북스] 신규 주문 접수",id+"\n상품: "+TITLES[row.sku]+" × "+row.qty+"권\n결제 금액: "+row.amount+"원\n관리자에서 주문 확인.");
+   await sendEmail(e,isTest(id)?"[비터북스] 검증 결제 (발송 금지)":"[비터북스] 신규 주문 접수",id+"\n상품: "+TITLES[row.sku]+" × "+row.qty+(row.sku==="sticker"?"세트 (총 "+row.qty*2+"개, 1+1)":"권")+"\n결제 금액: "+row.amount+"원\n관리자에서 주문 확인.");
    state="sent";
   }catch{}
   await e.SHOP_DB.prepare("UPDATE book_order_alerts SET state=?,updated_at=? WHERE order_id=? AND state='sending'").bind(state,Date.now(),id).run();
@@ -157,7 +158,7 @@ async function admin(r,e,route){
 export async function onRequest({request:r,env:e,context}){
  try{
  const path=new URL(r.url).pathname;
- if(r.method==="GET"&&path==="/api/shop/config")return json({enabled:enabled(e,r),prices:PRICES,shipping:0});
+ if(r.method==="GET"&&path==="/api/shop/config")return json({enabled:enabled(e,r),prices:catalog(e),shipping:0});
  if(r.method==="GET"&&path==="/api/shop/policy")return new Response(validPolicy(e)?e.SHOP_POLICY:"판매 약관 및 개인정보 처리 안내를 준비하고 있습니다.",{headers:{...HDR,"Content-Type":"text/plain; charset=utf-8"}});
  if(r.method==="POST"&&path==="/api/shop/create")return await create(r,e);
  if(r.method==="POST"&&path==="/api/shop/return")return await callback(r,e,context);
