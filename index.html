@@ -20,6 +20,16 @@
   <link rel="stylesheet" href="hero-motion-v1.css?v=20261025-1">
   <link rel="stylesheet" href="footer-video.css?v=20261025-1">
   <link rel="stylesheet" href="motion-controls-hidden.css?v=20261025-1">
+  <style>
+    .site-nav .official-shop-link{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:10px 18px;border:1.5px solid #141526;border-radius:999px;background:#ffe832;color:#141526;font-weight:900;white-space:nowrap;box-shadow:0 3px 0 #141526;transition:transform .15s,box-shadow .15s}
+    .site-nav .official-shop-link:hover,.hero-shop-cta:hover,.mobile-shop-cta:hover{transform:translateY(-2px);box-shadow:0 5px 0 #141526;color:#141526}
+    .hero-shop-cta{display:flex;align-items:center;justify-content:center;gap:12px;width:min(100%,370px);margin:0 auto 14px;padding:13px 16px;background:#ffe832;color:#141526;border:1.5px solid #141526;border-radius:20px;box-shadow:0 4px 0 #141526;text-align:center;transition:transform .15s,box-shadow .15s}
+    .hero-shop-cta .shop-copy{display:grid;gap:2px}.hero-shop-cta strong{font-size:clamp(17px,2vw,22px);font-weight:900;line-height:1.3}.hero-shop-cta small{font-size:12px;font-weight:700;line-height:1.4}.hero-shop-cta .shop-arrow{font-size:22px;font-weight:700;flex:none}.shop-bag{width:23px;height:23px;flex:none;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+    .mobile-shop-cta{display:none}.hero-shop-cta:focus-visible,.site-nav .official-shop-link:focus-visible,.mobile-shop-cta:focus-visible{outline:3px solid #007782;outline-offset:4px}
+    @media(min-width:761px) and (max-width:1100px){.site-nav{gap:clamp(10px,2vw,24px)}.site-nav .official-shop-link{padding:9px 11px;font-size:13px}.header-inner{gap:12px}}
+    @media(max-width:760px){.mobile-shop-cta{display:flex;align-items:center;justify-content:center;gap:7px;min-height:44px;margin:0 16px 9px;padding:8px 10px;background:#ffe832;border:1.5px solid #141526;border-radius:12px;box-shadow:0 2px 0 #141526;font-size:13px;font-weight:900;text-align:center;color:#141526}.mobile-shop-cta .shop-bag{width:17px;height:17px}.mobile-shop-cta .shop-benefit{font-size:11px;font-weight:700}.site-nav{top:calc(100% + 7px)}.site-nav .official-shop-link{margin:4px 8px 8px}.hero-shop-cta{min-height:58px;margin-bottom:14px;padding:10px 12px;gap:8px}.hero-shop-cta strong{font-size:18px}.hero-shop-cta small{font-size:11px}}
+    @media(prefers-reduced-motion:reduce){.site-nav .official-shop-link,.mobile-shop-cta,.hero-shop-cta{transition:none}.site-nav .official-shop-link:hover,.mobile-shop-cta:hover,.hero-shop-cta:hover{transform:none}}
+  </style>
   <script type="application/ld+json">{"@context":"https://schema.org","@type":"Organization","name":"비터북스","alternateName":"Bitter Books","url":"https://www.bitterbooks.com/","sameAs":["https://www.instagram.com/bitterbooks2025/","https://www.youtube.com/@BitterBooks/"]}</script>
 </head>
 <body>
@@ -34,6 +44,7 @@
         <a href="#books" data-t="navBooks">출간 도서</a>
         <button class="nav-button" type="button" data-open="lab" data-t="navLab">쓴맛 연구소</button>
         <a href="#social" data-t="navSocial">SNS</a>
+        <a class="official-shop-link" href="https://shop.bitterbooks.com/shop">공식몰 구매하기</a>
       </nav>
       <div class="header-tools">
         <label class="sr-only" for="language">언어 선택</label>
@@ -41,6 +52,7 @@
         <button id="menu-toggle" class="menu-toggle" type="button" aria-expanded="false" aria-controls="site-nav" data-t="menu">메뉴</button>
       </div>
     </div>
+    <a class="mobile-shop-cta" href="https://shop.bitterbooks.com/shop"><svg class="shop-bag" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 8h14l2 13H3L5 8Z"/><path d="M9 9V6a3 3 0 0 1 6 0v3"/></svg><span data-shop-label="nav">공식몰 구매하기</span><span class="shop-benefit" data-shop-label="benefit">도서 10% 할인 · 무료배송</span><span aria-hidden="true">→</span></a>
   </header>
 
   <main id="main">
@@ -57,6 +69,7 @@
             <span class="translated-title" aria-hidden="true"></span>
           </h1>
           <p class="hero-sub" data-t="heroSub">손끝으로 느끼고, 마음으로 오래 기억하는 감각 동화책</p>
+          <a class="hero-shop-cta" href="https://shop.bitterbooks.com/shop"><svg class="shop-bag" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 8h14l2 13H3L5 8Z"/><path d="M9 9V6a3 3 0 0 1 6 0v3"/></svg><span class="shop-copy"><strong data-shop-label="nav">공식몰 구매하기</strong><small data-shop-label="benefit">도서 10% 할인 · 무료배송</small></span><span class="shop-arrow" aria-hidden="true">→</span></a>
           <div class="hero-actions">
             <a class="button primary" href="#books"><span data-t="meetBooks">책 만나보기</span><span aria-hidden="true">→</span></a>
             <a class="button secondary" href="#about"><span data-t="ourStory">비터북스 이야기</span><span aria-hidden="true">→</span></a>
@@ -149,7 +162,6 @@
         <div class="social-links">
           <a href="https://www.instagram.com/bitterbooks2025/" target="_blank" rel="noopener" aria-label="Instagram"><span class="art" style="--x:61;--y:1457;--w:22;--h:24"><img src="assets/bitterbooks-landing-exact.jpg" width="1024" height="1536" alt=""></span></a>
           <a href="https://www.youtube.com/@BitterBooks/" target="_blank" rel="noopener" aria-label="YouTube"><span class="art" style="--x:97;--y:1457;--w:23;--h:24"><img src="assets/bitterbooks-landing-exact.jpg" width="1024" height="1536" alt=""></span></a>
-          <a href="https://smartstore.naver.com/bittercare-bitterbooks/best?cp=1" target="_blank" rel="noopener" aria-label="네이버 스마트스토어"><span class="art" style="--x:132;--y:1457;--w:25;--h:24"><img src="assets/bitterbooks-landing-exact.jpg" width="1024" height="1536" alt=""></span></a>
         </div>
       </div>
       <figure class="footer-scene footer-video">
@@ -177,8 +189,7 @@
       </div>
     </div>
     <div id="book-editorial" class="editorial"></div>
-    <button class="button primary" id="show-purchase" type="button" aria-expanded="false" aria-controls="purchase-panel" data-t="showPurchase">구매처 보기 ↓</button>
-    <section id="purchase-panel" class="purchase-panel" hidden aria-labelledby="purchase-title"><h3 id="purchase-title" tabindex="-1" data-t="purchaseTitle">어디에서 만나볼까요?</h3><p data-t="purchaseDesc">원하시는 구매처를 선택하면 해당 스토어로 이동합니다.</p><div class="purchase-links"><a id="dialog-coupang" class="button primary" target="_blank" rel="noopener" data-t="buyCoupang">쿠팡에서 구매하기</a><a class="button secondary" href="https://smartstore.naver.com/bittercare-bitterbooks/best?cp=1" target="_blank" rel="noopener" data-t="buyNaver">네이버 스토어</a><a id="dialog-yes24" class="button secondary" target="_blank" rel="noopener" data-t="buyYes24">YES24에서 구매하기</a></div></section>
+    <a class="button primary" id="show-purchase" href="https://shop.bitterbooks.com/shop">공식몰 구매하기 · 10% 할인 · 무료배송 →</a>
   </dialog>
   <dialog id="faq-dialog" class="dialog faq-dialog" aria-labelledby="faq-title">
     <button class="close-button" type="button" data-close data-t="close">닫기</button>
@@ -207,7 +218,7 @@
   </div><div class="document-links"><button class="button secondary" type="button" data-document="assets/certificates/patent.png" data-t="viewPatent">대한민국 특허증 보기</button><button class="button secondary" type="button" data-document="assets/certificates/kc-certificate.png" data-t="viewTest">KOTITI 시험성적서 보기</button><button class="button primary" type="button" data-open="faq" data-t="faqLink">안전·사용 안내 보기 →</button></div></dialog>
   <dialog id="document-dialog" class="dialog document-dialog" aria-labelledby="document-title"><button class="close-button" type="button" data-close data-t="close">닫기</button><h2 id="document-title" data-t="documentTitle">확인 자료</h2><p data-t="documentHint">이미지를 확대해 원본 자료를 확인하실 수 있습니다.</p><a id="document-download" download data-t="downloadDocument">원본 이미지 저장</a><img id="document-image" alt="선택한 제품 확인 자료"></dialog>
   <dialog id="contact-dialog" class="dialog contact-dialog" aria-labelledby="contact-title"><button class="close-button" type="button" data-close data-t="close">닫기</button><p class="dialog-kicker">HELLO, BITTER BOOKS</p><h2 id="contact-title" data-t="contactTitle">어떤 이야기를 들려주실 건가요?</h2><p data-t="contactLead">도서·사용 방법·단체 구매·출판 및 교육 제휴를 문의하실 수 있습니다.</p><div class="email-box"><span>bitterbooks@naver.com</span><button class="button secondary" type="button" id="copy-email" data-t="copyEmail">이메일 주소 복사</button></div><form id="contact-form"><label for="contact-category" data-t="contactCategory">문의 유형</label><select id="contact-category"><option value="도서 및 사용 안내" data-t="categoryBook">도서 및 사용 안내</option><option value="단체 구매" data-t="categoryOrder">단체 구매</option><option value="출판·교육 제휴" data-t="categoryPartner">출판·교육 제휴</option><option value="기타 문의" data-t="categoryOther">기타 문의</option></select><label for="contact-message" data-t="contactMessage">문의 내용</label><textarea id="contact-message" rows="5" maxlength="3000" required></textarea><p class="age-note" data-t="contactNote">내용을 작성해 복사한 뒤, 평소 사용하시는 이메일에서 위 주소로 보내주세요. 이 화면에서는 문의가 자동 접수되지 않습니다.</p><button class="button primary" type="submit" data-t="copyInquiry">문의 내용 복사하기</button><p id="copy-status" role="status" aria-live="polite"></p></form></dialog>
-  <script type="module" src="content-v4.js?v=20261025-shops"></script>
+  <script type="module" src="content-v4.js?v=20261227-shop-cta"></script>
   <script type="module" src="hero-motion.js?v=20261025-1"></script>
   <script type="module" src="footer-video.js?v=20261025-1"></script>
 </body>
