@@ -10,3 +10,7 @@ CREATE TABLE IF NOT EXISTS book_order_alerts (
  order_id TEXT PRIMARY KEY REFERENCES book_orders(id), state TEXT NOT NULL CHECK(state IN ('pending','sending','sent','review')),
  created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL
 );
+CREATE TABLE IF NOT EXISTS book_page_views (
+ day TEXT NOT NULL, surface TEXT NOT NULL CHECK(surface IN ('homepage','shop')),
+ views INTEGER NOT NULL DEFAULT 0 CHECK(views>=0), PRIMARY KEY(day,surface)
+);

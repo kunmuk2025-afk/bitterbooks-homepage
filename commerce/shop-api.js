@@ -133,8 +133,28 @@ async function sendAlert(e,id){
   await e.SHOP_DB.prepare("UPDATE book_order_alerts SET state=?,updated_at=? WHERE order_id=? AND state='sending'").bind(state,Date.now(),id).run();
  }catch{}
 }
+const visitOrigins=Object.freeze({"https://www.bitterbooks.com":"homepage","https://bitterbooks.com":"homepage","https://shop.bitterbooks.com":"shop"});
+export const koreaDay=(ms=Date.now())=>new Date(ms+9*3600000).toISOString().slice(0,10);
+async function visit(r,e){
+ const source=r.headers.get("Origin"),surface=Object.hasOwn(visitOrigins,source)?visitOrigins[source]:null;
+ if(!e.SHOP_DB||!surface||new URL(r.url).origin!=="https://shop.bitterbooks.com")return json({error:"origin"},403);
+ if(!r.headers.get("Content-Type")?.startsWith("text/plain")||await readLimited(r,12)!==surface)return json({error:"surface"},400);
+ await e.SHOP_DB.prepare("INSERT INTO book_page_views(day,surface,views) VALUES(?,?,1) ON CONFLICT(day,surface) DO UPDATE SET views=views+1").bind(koreaDay(),surface).run();
+ return new Response(null,{status:204,headers:{...HDR,"Access-Control-Allow-Origin":source,"Vary":"Origin"}});
+}
+export async function dashboard(e,r){
+ const today=koreaDay(),since=koreaDay(Date.now()-29*86400000);
+ const start=Date.parse(today+"T00:00:00+09:00");
+ const [stats,daily,total]=await Promise.all([
+  e.SHOP_DB.prepare("SELECT COUNT(CASE WHEN status IN ('paid','preparing','shipped') THEN 1 END) AS paid, COUNT(CASE WHEN status IN ('paid','preparing') THEN 1 END) AS awaiting, COUNT(CASE WHEN status IN ('review','approving') THEN 1 END) AS review, COALESCE(SUM(CASE WHEN status IN ('paid','preparing','shipped') THEN amount ELSE 0 END),0) AS revenue, COALESCE(SUM(CASE WHEN status IN ('paid','preparing','shipped') AND paid_at>=? THEN amount ELSE 0 END),0) AS today_revenue FROM book_orders WHERE id LIKE 'BK%'").bind(start).first(),
+  e.SHOP_DB.prepare("SELECT day,surface,views FROM book_page_views WHERE day>=? AND day<=? ORDER BY day").bind(since,today).all(),
+  e.SHOP_DB.prepare("SELECT surface,SUM(views) AS views,MIN(day) AS first_day FROM book_page_views GROUP BY surface").all()
+ ]);
+ return {stats,daily:daily.results||[],total:total.results||[],today,liveEnabled:enabled(e,r),testEnabled:testEnabled(e,r),mailConfigured:emailConfigured(e)};
+}
 async function admin(r,e,route){
  if(!e.SHOP_DB||!sameOrigin(r)||!await verifyAccess(r,e))return json({error:"unauthorized"},401);
+ if(route==="dashboard")return json(await dashboard(e,r));
  if(route==="test-config")return json({enabled:testEnabled(e,r),prices:PRICES,shipping:0,shippingFees:{mainland:0,jeju:0,remote:0}});
  if(route==="test-create")return await create(r,e,true);
  if(route==="test-email"){const d=await parseJSON(r);if(d.confirmed!==true)return json({error:"confirmation"},409);try{await sendEmail(e,"[비터북스] 주문 알림 연결 테스트","테스트 알림입니다. 실제 주문이나 결제는 발생하지 않았습니다.");return json({ok:true});}catch{return json({error:"email failed"},502);}}
@@ -163,6 +183,7 @@ export async function onRequest({request:r,env:e,context}){
  const path=new URL(r.url).pathname;
  if(r.method==="GET"&&path==="/api/shop/config")return json({enabled:enabled(e,r),prices:catalog(e),shipping:0,shippingFees:validFees(e)?regionalFees(e):null});
  if(r.method==="GET"&&path==="/api/shop/policy")return new Response(validPolicy(e)?e.SHOP_POLICY:"판매 약관 및 개인정보 처리 안내를 준비하고 있습니다.",{headers:{...HDR,"Content-Type":"text/plain; charset=utf-8"}});
+ if(r.method==="POST"&&path==="/api/shop/visit")return await visit(r,e);
  if(r.method==="POST"&&path==="/api/shop/create")return await create(r,e);
  if(r.method==="POST"&&path==="/api/shop/return")return await callback(r,e,context);
  if(r.method==="POST"&&path==="/api/shop/status")return await lookup(r,e);

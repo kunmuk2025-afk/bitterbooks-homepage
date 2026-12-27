@@ -20,3 +20,20 @@ test('unverified response cancelled safely; uncertain network result held for re
 test('sticker promotion is one paid set plus one free; unconfirmed price cannot be charged',async()=>{const f=fixture();assert.equal((await f.call('/api/shop/create',{...f.cart,sku:'sticker',expectedAmount:1})).status,400);f.env.STICKER_PRICE='6500';assert.equal((await f.call('/api/shop/create',{...f.cart,sku:'sticker',expectedAmount:13000})).status,400);f.env.STICKER_PRICE_CONFIRMED='true';const fields=await f.create({sku:'sticker',expectedAmount:13000});assert.equal(fields.Amt,'13000');assert.match(fields.GoodsName,/Sticker 1\+1/);assert.equal(f.db.prepare('SELECT qty FROM book_orders WHERE id=?').get(fields.Moid).qty,2);});
 
 test("regional fee is server calculated and persisted; mainland claim for Jeju fails",async()=>{const f=fixture();const cart={...f.cart,zip:"63000",address:"제주특별자치도 제주시 테스트로 11",region:"mainland"};assert.equal((await f.call("/api/shop/create",cart)).status,400);assert.equal((await f.call("/api/shop/create",{...cart,region:"jeju"})).status,409);const fields=await f.create({...cart,region:"jeju",expectedAmount:38640});assert.equal(fields.Amt,"38640");assert.equal(f.db.prepare("SELECT shipping_surcharge FROM book_orders WHERE id=?").get(fields.Moid).shipping_surcharge,3000);});
+test('anonymous homepage and shop views count separately; stats restricted',async()=>{
+ const f=fixture();const visit=(source,body)=>f.call('/api/shop/visit',body,{Origin:source,'Content-Type':'text/plain'});
+ const home='https://www.bitterbooks.com';
+ assert.equal((await visit(home,'homepage')).status,204);
+ assert.equal((await visit(home,'homepage')).headers.get('Access-Control-Allow-Origin'),home);
+ assert.equal((await visit(origin,'shop')).status,204);
+ assert.equal((await visit(home,'shop')).status,400);
+ assert.equal((await visit('https://evil.example','homepage')).status,403);
+ assert.equal((await f.call('/api/admin/dashboard',{})).status,401);
+ const {dashboard,koreaDay}=await import('../commerce/shop-api.js');
+ assert.equal(koreaDay(Date.parse('2026-12-27T15:00:00Z')),'2026-12-28');
+ const stats=await dashboard(f.env,new Request(origin));
+ assert.equal(stats.stats.paid,0);
+ assert.equal(stats.daily.find(r=>r.surface==='homepage').views,2);
+ assert.equal(stats.daily.find(r=>r.surface==='shop').views,1);
+ assert.equal(stats.total.reduce((n,r)=>n+r.views,0),3);
+});
