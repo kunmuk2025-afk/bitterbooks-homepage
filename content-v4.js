@@ -48,8 +48,8 @@ const translations = {
 Object.assign(ko,{copySuccess:'복사했습니다. 이메일에 붙여 넣어 보내주세요.',copyFailed:'복사가 지원되지 않습니다. 이메일 주소나 작성한 내용을 직접 선택해 복사해 주세요.'});
 for(const lang of ['en','zh','ja'])Object.assign(translations[lang],revisionTranslations[lang]);
 const books = {
-  book1:{cover:'assets/book1-cover.webp',url:'https://link.coupang.com/a/fGI7WNKH3A',yes24:'https://www.yes24.com/product/goods/151662111',series:1,titleKey:'book1Title',descKey:'book1Desc'},
-  book2:{cover:'assets/book2-cover.webp',url:'https://link.coupang.com/a/fGJbAqRVq8',yes24:'https://www.yes24.com/product/goods/169090573',series:2,titleKey:'book2Title',descKey:'book2Desc'}
+  book1:{cover:'assets/book1-cover.webp',series:1,titleKey:'book1Title',descKey:'book1Desc'},
+  book2:{cover:'assets/book2-cover.webp',series:2,titleKey:'book2Title',descKey:'book2Desc'}
 };
 const bookEditorial = {
   ko: [
@@ -87,6 +87,13 @@ document.addEventListener('keydown',event=>{
 });
 matchMedia('(min-width:761px)').addEventListener('change',closeMenu);
 
+const shopLabels={ko:{nav:'공식몰 구매하기',buy:'공식몰 구매하기 · 10% 할인 · 무료배송 →'},en:{nav:'Official shop',buy:'Official shop · 10% off · Free shipping in Korea →'},zh:{nav:'官方商店',buy:'官方商店 · 九折 · 韩国境内免运费 →'},ja:{nav:'公式ショップ',buy:'公式ショップ · 10% OFF · 韓国内送料無料 →'}};
+const shopUrl='https://shop.bitterbooks.com/shop';
+const originalPurchase=document.querySelector('#show-purchase');
+const purchaseButton=document.createElement('a');purchaseButton.id='show-purchase';purchaseButton.className='button primary';purchaseButton.href=shopUrl;purchaseButton.textContent=shopLabels.ko.buy;originalPurchase.replaceWith(purchaseButton);
+document.querySelector('#purchase-panel').remove();
+document.querySelectorAll('a[href*="smartstore.naver.com"]').forEach(a=>a.remove());
+for(const menu of [nav,document.querySelector('.footer-nav')]){const link=document.createElement('a');link.href=shopUrl;link.className='official-shop-link';link.textContent=shopLabels.ko.nav;link.style.fontWeight='800';menu.append(link);}
 function openBook(id){
   const book=books[id],t=translations[currentLanguage];
   activeBook=id;
@@ -97,10 +104,9 @@ function openBook(id){
   document.querySelector('#dialog-title').innerHTML=t[book.titleKey];
   document.querySelector('#dialog-description').textContent=copy[0];
   document.querySelector('#book-editorial').innerHTML=`<h3>${copy[1]}</h3><p>${copy[2]}</p><h3>${copy[3]}</h3><ul>${copy[4].split('|').map(s=>`<li>${s}</li>`).join('')}</ul><h3>${copy[5]}</h3><ol>${copy[6].split('|').map(s=>`<li>${s}</li>`).join('')}</ol>`;
-  document.querySelector('#dialog-coupang').href=book.url;
-  document.querySelector('#dialog-yes24').href=book.yes24;
-  document.querySelector('#purchase-panel').hidden=true;
-  document.querySelector('#show-purchase').setAttribute('aria-expanded','false');
+  const official=document.querySelector('#show-purchase');
+  official.href='https://shop.bitterbooks.com/shop?book='+encodeURIComponent(id);
+  official.textContent=shopLabels[currentLanguage].buy;
   if(!bookDialog.open)bookDialog.showModal();
   bookDialog.scrollTop=0;
 }
@@ -111,12 +117,6 @@ document.querySelectorAll('[data-open]').forEach(button=>button.addEventListener
   const dialog=document.querySelector(`#${button.dataset.open}-dialog`);
   closeMenu();modalTriggers.set(dialog,button);dialog.showModal();dialog.scrollTop=0;
 }));
-document.querySelector('#show-purchase').addEventListener('click',event=>{
-  document.querySelector('#purchase-panel').hidden=false;
-  event.currentTarget.setAttribute('aria-expanded','true');
-  document.querySelector('#purchase-title').focus({preventScroll:true});
-  document.querySelector('#purchase-panel').scrollIntoView({behavior:matchMedia('(prefers-reduced-motion:reduce)').matches?'instant':'smooth',block:'start'});
-});
 document.querySelectorAll('[data-document]').forEach(button=>button.addEventListener('click',()=>{
   const dialog=document.querySelector('#document-dialog');
   document.querySelector('#document-image').src=button.dataset.document;
@@ -157,6 +157,8 @@ language.addEventListener('change',()=>{
   });
   document.querySelector('.translated-title').innerHTML=t.heroTitle;
   document.querySelector('.hero').setAttribute('aria-label',t.heroTitle.replaceAll('<br>',' '));
+  document.querySelectorAll('.official-shop-link').forEach(link=>link.textContent=shopLabels[currentLanguage].nav);
   if(activeBook)openBook(activeBook);
   closeMenu();
 });
+
