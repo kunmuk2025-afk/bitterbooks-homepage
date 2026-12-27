@@ -1,0 +1,169 @@
+// BitterBooks NICEPAY SIR integration. Merchant keys and delivery data are never static assets.
+import {verifyAccess} from './access-auth.js';
+export const PRICES=Object.freeze({book1:17820,book2:17820});
+export const TITLES=Object.freeze({book1:'내 손가락 콩이 발가락',book2:'이놈 선생님'});
+const HDR={"Cache-Control":"no-store","X-Content-Type-Options":"nosniff","Referrer-Policy":"no-referrer"};
+const json=(x,status=200)=>new Response(JSON.stringify(x),{status,headers:{...HDR,"Content-Type":"application/json; charset=utf-8"}});
+const okOrder=x=>typeof x==="string"&&/^B[KQ][A-F0-9]{32}$/.test(x);
+const isTest=id=>id.startsWith("BQ");
+const str=(x,max)=>typeof x==="string"?x.trim().slice(0,max):"";
+const origin=e=>typeof e.SHOP_ORIGIN==="string"?e.SHOP_ORIGIN.replace(/\/$/,""):"";
+const configured=(e,r)=>Boolean(e.SHOP_PG_APPROVED==="true"&&e.SHOP_DB&&e.NICEPAY_MID==="SR0te0002m"&&typeof e.NICEPAY_MERCHANT_KEY==="string"&&e.NICEPAY_MERCHANT_KEY.length>=32&&origin(e)==="https://shop.bitterbooks.com"&&origin(e)===new URL(r.url).origin&&e.ADMIN_ORIGIN===origin(e)&&e.ACCESS_AUD&&e.ACCESS_ISSUER&&e.ADMIN_EMAIL);
+const emailConfigured=e=>Boolean(/^[a-f0-9]{32}$/.test(e.EMAIL_ACCOUNT_ID||"")&&e.EMAIL_API_TOKEN&&e.EMAIL_FROM&&e.ORDER_EMAIL&&/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e.ORDER_EMAIL));
+const validPolicy=e=>typeof e.SHOP_POLICY==="string"&&e.SHOP_POLICY.trim().length>=100&&e.SHOP_POLICY_REVIEWED==="true";
+export const enabled=(e,r)=>configured(e,r)&&emailConfigured(e)&&validPolicy(e)&&e.SHOP_LIVE_VERIFIED==="true"&&e.SHOP_ENABLED==="true"&&e.SHOP_TEST_ENABLED!=="true";
+const testEnabled=(e,r)=>configured(e,r)&&e.SHOP_ENABLED==="false"&&e.SHOP_TEST_ENABLED==="true";
+export async function hash(s){return Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(s))),n=>n.toString(16).padStart(2,"0")).join("");}
+function eq(a,b){if(typeof a!=="string"||typeof b!=="string"||a.length!==b.length)return false;let v=0;for(let i=0;i<a.length;i++)v|=a.charCodeAt(i)^b.charCodeAt(i);return v===0;}
+function edi(){return new Date(Date.now()+9*3600000).toISOString().slice(0,19).replace(/\D/g,"");}
+export function price(sku,qty,shipping){if(!Object.hasOwn(PRICES,sku)||!Number.isInteger(qty)||qty<1||qty>5||!Number.isSafeInteger(shipping)||shipping<0)throw Error("invalid cart");return PRICES[sku]*qty+shipping;}
+export function safePGUrl(url,kind){const allowed=new Set(["dc1-api.nicepay.co.kr","dc2-api.nicepay.co.kr","webapi.nicepay.co.kr","pg-api.nicepay.co.kr"]);try{const u=new URL(url);const path=kind==="pay"?"/webapi/pay_process.jsp":"/webapi/cancel_process.jsp";return u.protocol==="https:"&&allowed.has(u.hostname)&&!u.username&&!u.password&&!u.port&&!u.search&&!u.hash&&u.pathname===path?u.href:null;}catch{return null;}}
+function amountMatches(x,n){return typeof x==="string"&&/^\d{1,12}$/.test(x)&&Number(x)===n;}
+// Never follow a redirect containing a signed request or email API token.
+async function postJSON(url,options){
+ const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),12000);
+ try{const r=await fetch(url,{...options,method:"POST",redirect:"manual",signal:controller.signal});if(!r.ok)throw Error("remote response");return await r.json();}finally{clearTimeout(timer);}
+}
+async function requestPG(url,params){return postJSON(url,{headers:{"Content-Type":"application/x-www-form-urlencoded"},body:new URLSearchParams(params)});}
+async function inquire(e,row){
+ if(!/^SR[A-Za-z0-9]{8}$/.test(e.NICEPAY_MID||"")||!e.NICEPAY_MERCHANT_KEY||!row?.tid||row.tid.length>64)throw Error("missing transaction");
+ const t=edi(),tid=row.tid,mid=e.NICEPAY_MID;
+ const j=await requestPG("https://webapi.nicepay.co.kr/webapi/inquery/trans_status.jsp",{TID:tid,MID:mid,EdiDate:t,SignData:await hash(tid+mid+t+e.NICEPAY_MERCHANT_KEY),CharSet:"utf-8",EdiType:"JSON"});
+ if(j.ResultCode!=="0000"||j.TID!==tid||!["0","1","9"].includes(j.Status))throw Error("unverified inquiry");
+ return ({0:"approved",1:"cancelled",9:"not_found"})[j.Status];
+}
+// Bound memory even when the request has no Content-Length.
+async function readLimited(r,maxChars){
+ const maxBytes=maxChars*3;
+ if(Number(r.headers.get("Content-Length"))>maxBytes)return null;
+ const reader=r.body?.getReader();
+ if(!reader)return "";
+ const decoder=new TextDecoder();
+ let bytes=0,text="";
+ try{
+  while(true){
+   const {done,value}=await reader.read();
+   if(done)break;
+   bytes+=value.byteLength;
+   if(bytes>maxBytes){await reader.cancel();return null;}
+   text+=decoder.decode(value,{stream:true});
+   if(text.length>maxChars){await reader.cancel();return null;}
+  }
+  text+=decoder.decode();
+  return text.length<=maxChars?text:null;
+ }finally{reader.releaseLock();}
+}
+async function parseJSON(r){if(!r.headers.get("Content-Type")?.includes("application/json"))throw Error("type");const raw=await readLimited(r,10000);if(raw===null)throw Error("size");return JSON.parse(raw);}
+function sameOrigin(r){return r.headers.get("Origin")===new URL(r.url).origin;}
+const getOrder=(e,id)=>e.SHOP_DB.prepare("SELECT * FROM book_orders WHERE id=?").bind(id).first();
+const redirect=(r,id)=>new Response(null,{status:303,headers:{...HDR,Location:new URL((okOrder(id)&&isTest(id)?"/shop-test":"/shop")+"?order="+encodeURIComponent(okOrder(id)?id:"invalid"),r.url).href}});
+function validText(x,min,max){return typeof x==="string"&&x.trim().length>=min&&x.trim().length<=max&&!/[\u0000-\u001f\u007f]/.test(x);}
+
+async function create(r,e,test=false){
+ if(!(test?testEnabled(e,r):enabled(e,r)))return json({error:"checkout_disabled"},503);
+ if(!sameOrigin(r))return json({error:"origin"},403);
+ const d=await parseJSON(r),sku=d.sku,qty=d.qty;let amount;
+ if(test&&(sku!=="book1"||qty!==1||d.agree!=="yes"))return json({error:"test cart"},400);
+ try{amount=price(sku,qty,0);}catch{return json({error:"cart"},400);}
+ if(d.expectedAmount!==amount)return json({error:"price_changed"},409);
+ const tel=str(d.tel,30).replace(/[- ]/g,"");
+ if(!/^01\d{8,9}$/.test(tel)||(!test&&(!validText(d.name,1,40)||!/^\d{5}$/.test(d.zip||"")||!validText(d.address,5,180)||(d.detail&&!validText(d.detail,1,100))||d.agree!=="yes")))return json({error:"delivery"},400);
+ try{await e.SHOP_DB.prepare("SELECT order_id,state FROM book_order_alerts LIMIT 0").all();}catch{return json({error:"database_setup_required"},503);}
+ const id=(test?"BQ":"BK")+crypto.randomUUID().replace(/-/g,"").toUpperCase(),now=Date.now();
+ await e.SHOP_DB.prepare("INSERT INTO book_orders(id,sku,qty,unit_price,shipping,amount,name,tel,zip,address,detail,status,created_at,updated_at,policy_revision) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)").bind(id,sku,qty,PRICES[sku],0,amount,test?"관리자 검증(발송금지)":d.name.trim(),test?"":tel,test?"":d.zip,test?"":d.address.trim(),test?"":str(d.detail,100),"pending",now,now,await hash(test?"BitterBooks admin-only PG verification; no fulfillment":e.SHOP_POLICY)).run();
+ const t=edi(),amt=String(amount),mid=e.NICEPAY_MID,k=e.NICEPAY_MERCHANT_KEY;
+ return json({fields:{GoodsName:"BitterBooks "+(sku==="book1"?"01":"02")+" x"+qty,Amt:amt,MID:mid,EdiDate:t,Moid:id,SignData:await hash(t+mid+amt+k),PayMethod:"CARD",ReturnURL:origin(e)+"/api/shop/return",BuyerTel:tel,GoodsCl:"1",TransType:"0",NpLang:"KO",CharSet:"utf-8"}});
+}
+async function callback(r,e,context){if(origin(e)!==new URL(r.url).origin||!e.SHOP_DB||!e.NICEPAY_MID||!e.NICEPAY_MERCHANT_KEY)return json({error:"unavailable"},503);
+ const raw=await readLimited(r,20000);if(raw===null)return json({error:"size"},400);
+ const p=new URLSearchParams(raw),id=p.get("Moid")||"";
+ if(!okOrder(id))return json({error:"order"},400);
+ const row=await getOrder(e,id);if(!row)return json({error:"not found"},404);
+ if(row.status!=="pending")return redirect(r,id);
+ if(p.get("AuthResultCode")!=="0000")return redirect(r,id); // never mutate order from an unsigned failure response
+ const mid=e.NICEPAY_MID,k=e.NICEPAY_MERCHANT_KEY,token=p.get("AuthToken")||"",tid=p.get("TxTid")||"",amt=p.get("Amt")||"";
+ const payUrl=safePGUrl(p.get("NextAppURL"),"pay"),cancelUrl=safePGUrl(p.get("NetCancelURL"),"cancel");
+ if(p.get("MID")!==mid||p.get("PayMethod")!=="CARD"||!amountMatches(amt,row.amount)||!token||!tid||token.length>128||tid.length>64||!payUrl||!cancelUrl||!eq((p.get("Signature")||"").toLowerCase(),await hash(token+mid+amt+k)))return json({error:"invalid authentication"},400);
+ // D1 compare-and-set + unique TID prevents concurrent duplicate approvals.
+ const lock=await e.SHOP_DB.prepare("UPDATE book_orders SET status='approving',tid=?,updated_at=? WHERE id=? AND status='pending'").bind(tid,Date.now(),id).run();if(lock.meta?.changes!==1)return redirect(r,id);
+ const payload=async(net=false)=>{const t=edi();return {TID:tid,AuthToken:token,MID:mid,Amt:amt,EdiDate:t,SignData:await hash(token+mid+amt+t+k),CharSet:"utf-8",EdiType:"JSON",...(net?{NetCancel:"1"}:{})};};
+ let attempted=false;
+ try{attempted=true;const result=await requestPG(payUrl,await payload());const ra=String(result.Amt??"");
+ if(result.ResultCode==="3001"&&result.PayMethod==="CARD"&&result.MID===mid&&result.Moid===id&&result.TID===tid&&amountMatches(ra,row.amount)&&eq(String(result.Signature||"").toLowerCase(),await hash(tid+mid+ra+k))){
+ // Approval and durable notification record are written in one transaction.
+ const now=Date.now();
+ const [saved]=await e.SHOP_DB.batch([
+   e.SHOP_DB.prepare("UPDATE book_orders SET status='paid',paid_at=?,updated_at=? WHERE id=? AND status='approving' AND tid=?").bind(now,now,id,tid),
+   e.SHOP_DB.prepare("INSERT INTO book_order_alerts(order_id,state,created_at,updated_at) SELECT id,'pending',?,? FROM book_orders WHERE id=? AND status='paid' AND tid=? ON CONFLICT(order_id) DO NOTHING").bind(now,now,id,tid)
+ ]);
+ if(saved.meta?.changes!==1)throw Error("persist");const delivery=sendAlert(e,id);if(context?.waitUntil)context.waitUntil(delivery);else await delivery;return redirect(r,id);
+ }
+ // Non-success or inconsistent response: reconcile via NICEPAY network cancellation; no blind retry.
+ throw Error("unverified response");
+ }catch{let current;try{current=await getOrder(e,id);}catch{return redirect(r,id);}if(["paid","preparing","shipped"].includes(current?.status))return redirect(r,id);
+ let state="review";
+ if(attempted){try{const cr=await requestPG(cancelUrl,await payload(true)),ca=String(cr.CancelAmt??"");if(cr.ResultCode==="2001"&&cr.MID===mid&&cr.TID===tid&&amountMatches(ca,row.amount)&&eq(String(cr.Signature||"").toLowerCase(),await hash(tid+mid+ca+k)))state="cancelled";}catch{/* admin reconciliation required */}}
+ try{await e.SHOP_DB.prepare("UPDATE book_orders SET status=?,updated_at=? WHERE id=? AND status='approving'").bind(state,Date.now(),id).run();}catch{/* unresolved state remains approving */}return redirect(r,id);}
+}
+async function lookup(r,e){
+ if(!e.SHOP_DB||origin(e)!==new URL(r.url).origin||!sameOrigin(r))return json({error:"unavailable"},403);
+ const d=await parseJSON(r);if(!okOrder(d.order))return json({error:"order"},400);
+ const row=await getOrder(e,d.order);if(!row)return json({error:"order"},404);
+ return json({status:row.status,amount:row.amount,sku:row.sku,qty:row.qty,tracking:row.tracking||null,test:isTest(row.id)});
+}
+async function sendEmail(e,subject,text){
+ if(!emailConfigured(e))throw Error("configuration");
+ const data=await postJSON("https://api.cloudflare.com/client/v4/accounts/"+e.EMAIL_ACCOUNT_ID+"/email/sending/send",{headers:{"Authorization":"Bearer "+e.EMAIL_API_TOKEN,"Content-Type":"application/json"},body:JSON.stringify({from:e.EMAIL_FROM,to:[e.ORDER_EMAIL],subject,text})});
+ if(data.success!==true)throw Error("email not accepted");
+}
+async function sendAlert(e,id){
+ try{
+  const row=await getOrder(e,id);if(!row?.paid_at||!["paid","preparing","shipped"].includes(row.status))return;
+  const lock=await e.SHOP_DB.prepare("UPDATE book_order_alerts SET state='sending',updated_at=? WHERE order_id=? AND state='pending'").bind(Date.now(),id).run();
+  if(lock.meta?.changes!==1)return;
+  let state="review";
+  try{
+   await sendEmail(e,isTest(id)?"[비터북스] 검증 결제 (발송 금지)":"[비터북스] 신규 주문 접수",id+"\n상품: "+TITLES[row.sku]+" × "+row.qty+"권\n결제 금액: "+row.amount+"원\n관리자에서 주문 확인.");
+   state="sent";
+  }catch{}
+  await e.SHOP_DB.prepare("UPDATE book_order_alerts SET state=?,updated_at=? WHERE order_id=? AND state='sending'").bind(state,Date.now(),id).run();
+ }catch{}
+}
+async function admin(r,e,route){
+ if(!e.SHOP_DB||!sameOrigin(r)||!await verifyAccess(r,e))return json({error:"unauthorized"},401);
+ if(route==="test-config")return json({enabled:testEnabled(e,r),prices:PRICES,shipping:0});
+ if(route==="test-create")return await create(r,e,true);
+ if(route==="test-email"){const d=await parseJSON(r);if(d.confirmed!==true)return json({error:"confirmation"},409);try{await sendEmail(e,"[비터북스] 주문 알림 연결 테스트","테스트 알림입니다. 실제 주문이나 결제는 발생하지 않았습니다.");return json({ok:true});}catch{return json({error:"email failed"},502);}}
+ if(route==="list"){const data=await e.SHOP_DB.prepare("SELECT o.*,a.state AS alert_state FROM book_orders o LEFT JOIN book_order_alerts a ON a.order_id=o.id WHERE o.status!='pending' ORDER BY o.created_at DESC LIMIT 100").all();return json({orders:data.results||[],liveEnabled:enabled(e,r)});}
+ const d=await parseJSON(r),row=okOrder(d.id)?await getOrder(e,d.id):null;if(!row)return json({error:"order"},404);
+ if(route==="pg-status"||route==="reconcile-cancel"){
+  let pgStatus;try{pgStatus=await inquire(e,row);}catch{return json({error:"PG inquiry failed"},502);}
+  if(route==="pg-status")return json({pgStatus});
+  if(d.confirmed!==true||pgStatus!=="cancelled")return json({error:"cancellation not verified"},409);
+  const u=await e.SHOP_DB.prepare("UPDATE book_orders SET status='cancelled',updated_at=? WHERE id=? AND status=?").bind(Date.now(),row.id,row.status).run();
+  return json({ok:u.meta?.changes===1});
+ }
+ if(route!=="update"||isTest(row.id)||!row.paid_at)return json({error:"unallowed transition"},409);
+ const allowed={paid:["preparing","shipped"],preparing:["shipped"]};
+ if(!allowed[row.status]?.includes(d.status))return json({error:"unallowed transition"},409);
+ // Always reconcile with PG before marking a shipment.
+ let pgStatus;try{pgStatus=await inquire(e,row);}catch{return json({error:"PG inquiry failed"},502);}
+ if(pgStatus!=="approved")return json({error:"payment not approved"},409);
+ const tracking=d.status==="shipped"?str(d.tracking,100):"";
+ if(d.status==="shipped"&&!tracking)return json({error:"tracking required"},400);
+ const u=await e.SHOP_DB.prepare("UPDATE book_orders SET status=?,tracking=?,updated_at=? WHERE id=? AND status=?").bind(d.status,tracking,Date.now(),row.id,row.status).run();
+ return json({ok:u.meta?.changes===1});
+}
+export async function onRequest({request:r,env:e,context}){
+ try{
+ const path=new URL(r.url).pathname;
+ if(r.method==="GET"&&path==="/api/shop/config")return json({enabled:enabled(e,r),prices:PRICES,shipping:0});
+ if(r.method==="GET"&&path==="/api/shop/policy")return new Response(validPolicy(e)?e.SHOP_POLICY:"판매 약관 및 개인정보 처리 안내를 준비하고 있습니다.",{headers:{...HDR,"Content-Type":"text/plain; charset=utf-8"}});
+ if(r.method==="POST"&&path==="/api/shop/create")return await create(r,e);
+ if(r.method==="POST"&&path==="/api/shop/return")return await callback(r,e,context);
+ if(r.method==="POST"&&path==="/api/shop/status")return await lookup(r,e);
+ if(r.method==="POST"&&path.startsWith("/api/admin/"))return await admin(r,e,path.slice("/api/admin/".length));
+ return json({error:"not found"},404);
+ }catch{return json({error:"request failed"},400);}
+}
+
