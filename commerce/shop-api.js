@@ -2,7 +2,7 @@
 import {verifyAccess} from './access-auth.js';
 export const PRICES=Object.freeze({book1:17820,book2:17820});
 export const TITLES=Object.freeze({book1:'내 손가락 콩이 발가락',book2:'이놈 선생님',sticker:'이놈 선생님 멈춤 스티커 (1+1)'});
-const HDR={"Cache-Control":"no-store","X-Content-Type-Options":"nosniff","Referrer-Policy":"no-referrer"};
+const HDR={"X-Frame-Options":"DENY","Content-Security-Policy":"default-src 'none'; frame-ancestors 'none'; base-uri 'none'","Cache-Control":"no-store","X-Content-Type-Options":"nosniff","Referrer-Policy":"no-referrer"};
 const json=(x,status=200)=>new Response(JSON.stringify(x),{status,headers:{...HDR,"Content-Type":"application/json; charset=utf-8"}});
 const okOrder=x=>typeof x==="string"&&/^B[KQ][A-F0-9]{32}$/.test(x);
 const isTest=id=>id.startsWith("BQ");
@@ -59,17 +59,19 @@ async function readLimited(r,maxChars){
   return text.length<=maxChars?text:null;
  }finally{reader.releaseLock();}
 }
-async function parseJSON(r){if(!r.headers.get("Content-Type")?.includes("application/json"))throw Error("type");const raw=await readLimited(r,10000);if(raw===null)throw Error("size");return JSON.parse(raw);}
+async function parseJSON(r){if(r.headers.get("Content-Type")?.split(";")[0].trim().toLowerCase()!=="application/json")throw Error("type");const raw=await readLimited(r,10000);if(raw===null)throw Error("size");return JSON.parse(raw);}
 function sameOrigin(r){return r.headers.get("Origin")===new URL(r.url).origin;}
 const getOrder=(e,id)=>e.SHOP_DB.prepare("SELECT * FROM book_orders WHERE id=?").bind(id).first();
-const redirect=(r,id)=>new Response(null,{status:303,headers:{...HDR,Location:new URL((okOrder(id)&&isTest(id)?"/shop-test":"/shop")+"?order="+encodeURIComponent(okOrder(id)?id:"invalid"),r.url).href}});
+const redirect=(r,id)=>new Response(null,{status:303,headers:{...HDR,Location:new URL((okOrder(id)&&isTest(id)?"/shop-test":"/shop")+"#order="+encodeURIComponent(okOrder(id)?id:"invalid"),r.url).href}});
 function validText(x,min,max){return typeof x==="string"&&x.trim().length>=min&&x.trim().length<=max&&!/[\u0000-\u001f\u007f]/.test(x);}
 
 async function create(r,e,test=false){
  if(!(test?testEnabled(e,r):enabled(e,r)))return json({error:"checkout_disabled"},503);
  if(!sameOrigin(r))return json({error:"origin"},403);
- const d=await parseJSON(r),sku=d.sku,qty=d.qty;let amount,shipping=0;
- if(!test){const fees=regionalFees(e);if(!Object.hasOwn(fees,d.region))return json({error:"shipping_region"},400);shipping=fees[d.region];const addr=str(d.address,180);if((/^63\d{3}$/.test(d.zip||"")||/^제주/.test(addr))&&d.region==="mainland")return json({error:"shipping_region"},400);if(/^(울릉|전남 신안군|전라남도 신안군|인천 옹진군|인천광역시 옹진군)/.test(addr)&&d.region!=="remote")return json({error:"shipping_region"},400); }
+ const d=await parseJSON(r),sku=d.sku,qty=d.qty;
+ if(typeof sku!=="string"||(!test&&(typeof d.region!=="string"||typeof d.zip!=="string")))return json({error:"cart"},400);
+ let amount,shipping=0;
+ if(!test){const fees=regionalFees(e);if(!Object.hasOwn(fees,d.region))return json({error:"shipping_region"},400);shipping=fees[d.region];const addr=str(d.address,180);if((/^63\d{3}$/.test(d.zip||"")||/^제주/.test(addr))&&d.region==="mainland")return json({error:"shipping_region"},400);if(/^(울릉|경북 울릉군|경상북도 울릉군|전남 신안군|전라남도 신안군|인천 옹진군|인천광역시 옹진군)/.test(addr)&&d.region!=="remote")return json({error:"shipping_region"},400); }
  if(test&&(sku!=="book1"||qty!==1||d.agree!=="yes"))return json({error:"test cart"},400);
  try{amount=price(sku,qty,shipping,e);}catch{return json({error:"cart"},400);}
  if(d.expectedAmount!==amount)return json({error:"price_changed"},409);
@@ -184,9 +186,24 @@ async function admin(r,e,route){
  const u=await e.SHOP_DB.prepare("UPDATE book_orders SET status=?,tracking=?,updated_at=? WHERE id=? AND status=?").bind(d.status,tracking,Date.now(),row.id,row.status).run();
  return json({ok:u.meta?.changes===1});
 }
+// Bounded per-isolate burst guard. Never throttle PG returns or store client IPs in D1.
+const bursts=new Map();
+const limits=new Map([["/api/shop/create",12],["/api/shop/status",90],["/api/shop/visit",180]]);
+function limited(r,path){
+ const ip=r.headers.get("CF-Connecting-IP"),limit=limits.get(path);
+ if(!ip||!limit||r.method!=="POST")return false;
+ const key=path+":"+ip,now=Date.now();
+ let b=bursts.get(key);
+ if(!b||b.until<=now){
+  if(bursts.size>=4096)bursts.delete(bursts.keys().next().value);
+  b={until:now+60000,count:0};bursts.set(key,b);
+ }
+ return ++b.count>limit;
+}
 export async function onRequest({request:r,env:e,context}){
  try{
  const path=new URL(r.url).pathname;
+ if(limited(r,path))return new Response('{"error":"rate_limit"}',{status:429,headers:{...HDR,"Content-Type":"application/json","Retry-After":"60"}});
  if(r.method==="GET"&&path==="/api/shop/config")return json({enabled:enabled(e,r),prices:catalog(e),shipping:0,shippingFees:validFees(e)?regionalFees(e):null});
  if(r.method==="GET"&&path==="/api/shop/policy")return new Response(validPolicy(e)?e.SHOP_POLICY:"판매 약관 및 개인정보 처리 안내를 준비하고 있습니다.",{headers:{...HDR,"Content-Type":"text/plain; charset=utf-8"}});
  if(r.method==="POST"&&path==="/api/shop/visit")return await visit(r,e);

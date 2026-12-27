@@ -62,3 +62,24 @@ test('SDK appended authentication response uses padded amount and validates its 
 });
 
 test('book gift is recorded with the order, not applied retroactively or to stickers',async()=>{const f=fixture();const fields=await f.create({sku:'book1'});const status=async id=>(await f.call('/api/shop/status',{order:id})).json();assert.equal((await status(fields.Moid)).giftQty,2);f.db.prepare('UPDATE book_orders SET policy_revision=? WHERE id=?').run('old-policy',fields.Moid);assert.equal((await status(fields.Moid)).giftQty,0);f.env.STICKER_PRICE='4950';f.env.STICKER_PRICE_CONFIRMED='true';const sticker=await f.create({sku:'sticker',expectedAmount:9900});assert.equal((await status(sticker.Moid)).giftQty,0);});
+test('receipt redirect keeps the identifier out of HTTP query strings',async()=>{
+ const f=fixture(),fields=await f.create();
+ const r=await f.callback(fields,{AuthResultCode:'cancelled'});
+ const u=new URL(r.headers.get('Location'));
+ assert.equal(u.search,'');assert.equal(u.hash,'#order='+fields.Moid);
+ assert.equal(r.headers.get('Cache-Control'),'no-store');
+});
+test('order burst guard leaves other customers and payment returns unaffected',async()=>{
+ const f=fixture(),headers={'CF-Connecting-IP':'192.0.2.15'};
+ for(let i=0;i<12;i++)assert.equal((await f.call('/api/shop/create',f.cart,headers)).status,200);
+ assert.equal((await f.call('/api/shop/create',f.cart,headers)).status,429);
+ assert.equal((await f.call('/api/shop/create',f.cart,{'CF-Connecting-IP':'192.0.2.16'})).status,200);
+ assert.equal((await f.call('/api/shop/return','',headers)).status,400);
+});
+test('admin and test pages require authentication before assets are served',async()=>{
+ const worker=(await import('../_worker.js')).default;
+ for(const path of ['/shop-admin','/shop-test']){
+  const r=await worker.fetch(new Request(origin+path),fixture().env,{});
+  assert.equal(r.status,403);assert.equal(r.headers.get('Cache-Control'),'no-store');
+ }
+});

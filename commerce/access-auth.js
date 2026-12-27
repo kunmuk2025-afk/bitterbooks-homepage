@@ -19,7 +19,7 @@ export async function checkAccess(request,env){
   stage="A03";
   const parts=jwt.split(".");if(parts.length!==3)return rejected(stage);
   const h=parse(parts[0]),p=parse(parts[1]),now=Math.floor(Date.now()/1000);
-  if(h.alg!=="RS256"||typeof h.kid!=="string"||p.iss!==issuer||!Array.isArray(p.aud)||!p.aud.includes(audience)||p.email!==env.ADMIN_EMAIL||!Number.isFinite(p.exp)||p.exp<=now||!Number.isFinite(p.iat)||p.iat>now+60||(p.nbf!==undefined&&(!Number.isFinite(p.nbf)||p.nbf>now+60)))return rejected(stage);
+  if(p.type!=="app"||typeof p.sub!=="string"||!p.sub||h.alg!=="RS256"||typeof h.kid!=="string"||p.iss!==issuer||!Array.isArray(p.aud)||!p.aud.includes(audience)||p.email!==env.ADMIN_EMAIL||!Number.isFinite(p.exp)||p.exp<=now||!Number.isFinite(p.iat)||p.iat>now+60||(p.nbf!==undefined&&(!Number.isFinite(p.nbf)||p.nbf>now+60)))return rejected(stage);
   stage="A04";
   let keys;
   if(cache.issuer===issuer&&cache.until>Date.now()&&cache.keys?.some(k=>k.kid===h.kid))keys=cache.keys;
@@ -27,7 +27,7 @@ export async function checkAccess(request,env){
    try{
     // Endpoint is fixed by trusted server configuration, never by JWT claims.
     const endpoint=issuer+"/cdn-cgi/access/certs";
-    const res=await fetch(endpoint);
+    const res=await fetch(endpoint,{redirect:"error",signal:AbortSignal.timeout(5000)});
     if(res.ok&&(!res.url||res.url===endpoint)){
      const data=await res.json();
      if(Array.isArray(data.keys)){keys=data.keys;cache={issuer,keys,until:Date.now()+300000};}
