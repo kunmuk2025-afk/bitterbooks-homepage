@@ -83,3 +83,31 @@ test('admin and test pages require authentication before assets are served',asyn
   assert.equal(r.status,403);assert.equal(r.headers.get('Cache-Control'),'no-store');
  }
 });
+
+test('mixed order survives additive migration, charges delivery once and fulfills all lines exactly once',async()=>{
+ const f=fixture(),original=globalThis.fetch;
+ f.db.exec('DROP TABLE book_order_items');
+ f.env.STICKER_PRICE='4950';f.env.STICKER_PRICE_CONFIRMED='true';
+ const {sku,qty,...base}=f.cart,items=[{sku:'book1',qty:2},{sku:'book2',qty:1},{sku:'sticker',qty:2}];
+ const payload={...base,items,region:'jeju',zip:'63000',address:'제주특별자치도 제주시 테스트로 11',expectedAmount:66360};
+ for(const invalid of [{...payload,expectedAmount:1},{...payload,items:[]},{...payload,sku:'book1'},{...payload,items:[items[0],items[0]]},{...payload,items:[{sku:'book1',qty:6}]},{...payload,items:[{sku:'__proto__',qty:1}]}])assert([400,409].includes((await f.call('/api/shop/create',invalid)).status));
+ assert.equal(f.db.prepare('SELECT COUNT(*) AS n FROM book_orders').get().n,0);
+ const result=await f.call('/api/shop/create',payload);assert.equal(result.status,200);
+ const {fields}=await result.json();assert.equal(fields.Amt,'66360');assert.match(fields.GoodsName,/3 products/);
+ assert.equal(f.db.prepare('SELECT COUNT(*) AS n FROM book_order_items').get().n,3);
+ assert.equal(f.db.prepare('SELECT shipping_surcharge FROM book_orders').get().shipping_surcharge,3000);
+ let approvals=0,emails=0;
+ try{
+  f.env.ORDER_MAIL_SERVICE={fetch:async(url,opts)=>{emails++;const message=JSON.parse(opts.body).text;assert.match(message,/내 손가락 콩이 발가락 × 2권/);assert.match(message,/이놈 선생님 × 1권/);assert.match(message,/총 4개/);assert.match(message,/키링 3개/);assert(!message.includes(base.tel));return Response.json({ok:true});}};
+  globalThis.fetch=async(url,opts)=>{approvals++;const tid=opts.body.get('TID');return Response.json({ResultCode:'3001',PayMethod:'CARD',MID:mid,Moid:fields.Moid,TID:tid,Amt:fields.Amt,Signature:await hash(tid+mid+fields.Amt+key)});};
+  assert.equal((await f.callback(fields,{Amt:'1'})).status,400);
+  assert((await Promise.all([f.callback(fields),f.callback(fields)])).every(r=>r.status===303));
+  assert.equal(approvals,1);assert.equal(emails,1);
+  const status=await(await f.call('/api/shop/status',{order:fields.Moid})).json();
+  assert.equal(status.status,'paid');assert.equal(status.giftQty,3);assert.equal(status.items.length,3);assert.equal(status.items.find(i=>i.sku==='sticker').itemsDelivered,4);assert(!('name'in status));assert(!('sku'in status));assert.equal(status.amount,66360);
+  assert.equal((await f.call('/api/admin/list',{})).status,401);
+  const older=await f.create();assert.equal((await(await f.call('/api/shop/status',{order:older.Moid})).json()).giftQty,2);
+  f.db.prepare('DELETE FROM book_order_items WHERE order_id=? AND sku=?').run(fields.Moid,'book2');
+  assert.equal((await f.call('/api/shop/status',{order:fields.Moid})).status,400);
+ }finally{globalThis.fetch=original;}
+});

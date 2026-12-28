@@ -25,3 +25,11 @@ test('closed store fails closed consistently, unconfirmed sticker price is never
  const changed=await(await call('/api/shop/quote?sku=sticker&qty=1&region=jeju',{},{STICKER_PRICE:'7000',SHOP_JEJU_FEE:'4000'})).json();assert.equal(changed.total,11000);
  const policy=await(await call('/policies')).text();assert(policy.includes('&lt;script&gt;alert(1)&lt;/script&gt;'));assert(!policy.includes('<script>alert(1)</script>'));assert(!policy.includes(env.NICEPAY_MERCHANT_KEY));
 });
+
+test('mixed cart quote uses the same prices, one delivery fee, gift and checkout parameters',async()=>{
+ const r=await call('/api/shop/quote?book1=2&book2=1&sticker=2&region=jeju');assert.equal(r.status,200);const q=await r.json();
+ assert.equal(q.total,66360);assert.equal(q.shippingFee,3000);assert.equal(q.giftQuantity,3);assert.equal(q.items.length,3);assert.equal(q.items[2].itemsDelivered,4);
+ assert.equal(q.checkoutUrl,origin+'/shop?book1=2&book2=1&sticker=2');
+ for(const query of ['book1=0','book1=6','book1=1&book1=2','book1=1&sku=book2','book1=1&region=constructor'])assert.equal((await call('/api/shop/quote?'+query)).status,400);
+ assert.equal((await call('/api/shop/quote?book1=1&sticker=1',{},{STICKER_PRICE_CONFIRMED:'false'})).status,409);
+});

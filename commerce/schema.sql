@@ -14,3 +14,9 @@ CREATE TABLE IF NOT EXISTS book_page_views (
  day TEXT NOT NULL, surface TEXT NOT NULL CHECK(surface IN ('homepage','shop')),
  views INTEGER NOT NULL DEFAULT 0 CHECK(views>=0), PRIMARY KEY(day,surface)
 );
+
+CREATE TABLE IF NOT EXISTS book_order_items (
+ order_id TEXT NOT NULL REFERENCES book_orders(id), sku TEXT NOT NULL CHECK(sku IN ('book1','book2','sticker')),
+ qty INTEGER NOT NULL CHECK(qty BETWEEN 1 AND 5), unit_price INTEGER NOT NULL CHECK(unit_price>0),
+ gift_qty INTEGER NOT NULL CHECK(gift_qty BETWEEN 0 AND qty), PRIMARY KEY(order_id,sku)
+);
