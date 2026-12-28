@@ -107,7 +107,7 @@ function openBook(id){
   bookDialog.scrollTop=0;
 }
 document.querySelectorAll('[data-book]').forEach(button=>{
-  button.addEventListener('click',()=>{modalTriggers.set(bookDialog,button);openBook(button.dataset.book);});
+  button.addEventListener('click',event=>{if(event.button!==0||event.ctrlKey||event.metaKey||event.shiftKey||event.altKey)return;event.preventDefault();modalTriggers.set(bookDialog,button);openBook(button.dataset.book);});
 });
 document.querySelectorAll('[data-open]').forEach(button=>button.addEventListener('click',()=>{
   const dialog=document.querySelector(`#${button.dataset.open}-dialog`);
@@ -156,6 +156,9 @@ language.addEventListener('change',()=>{
   document.querySelectorAll('.official-shop-link,[data-shop-label="nav"]').forEach(link=>link.textContent=shopLabels[currentLanguage].nav);
   const shopBenefits={ko:'10% 할인 · 키링 증정 · 무료배송',en:'10% off books · Free keyring · Free shipping in Korea',zh:'图书九折 · 赠钥匙扣 · 韩国境内免运费',ja:'書籍10% OFF · キーリング付き · 韓国内送料無料'};
   document.querySelectorAll('[data-shop-label="benefit"]').forEach(el=>el.textContent=shopBenefits[currentLanguage]);
+  const catalogLabels={ko:['공식몰 상품 안내','이놈 선생님 스티커'],en:['Official shop catalog','Mr. Inom stickers'],zh:['官方商店商品','淘气老师贴纸'],ja:['公式ショップ商品','イノム先生シール']};
+  document.querySelector('[data-catalog-link=all]').textContent=catalogLabels[currentLanguage][0];
+  document.querySelector('[data-catalog-link=sticker]').textContent=catalogLabels[currentLanguage][1];
   if(activeBook)openBook(activeBook);
   closeMenu();
 });

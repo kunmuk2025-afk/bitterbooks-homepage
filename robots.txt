@@ -1,4 +1,13 @@
 User-agent: *
 Allow: /
+Disallow: /shop-admin
+Disallow: /shop-test
+Disallow: /api/admin/
+Disallow: /api/shop/create
+Disallow: /api/shop/return
+Disallow: /api/shop/status
+Disallow: /api/shop/visit
+Disallow: /commerce/
+Disallow: /tests/
 
 Sitemap: https://www.bitterbooks.com/sitemap.xml
