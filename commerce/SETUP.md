@@ -17,3 +17,13 @@
 스티커는 오픈 기념 1+1으로 판매하며 기존 판매가 확인 후 `STICKER_PRICE`(원 단위 정수), `STICKER_PRICE_CONFIRMED=true`를 설정한다. 1세트 결제 시 2개를 발송한다. 가격 미확정 시 주문 불가.
 
 로컬 검증: `node --test tests/books-shop.test.mjs` (임시 메모리 DB 및 모의 PG 응답, 실제 결제 없음).
+
+## 검색 및 AI 커머스 (2026-12-28)
+
+- 검색용 상품 상세 페이지: `https://shop.bitterbooks.com/products` 및 `/products/my-fingers-kongs-toes`, `/products/mr-inom`, `/products/inom-stop-sticker`. Worker가 결제 설정과 같은 `publicShopConfig`를 읽어 가격과 주문 가능 여부를 렌더링한다. 실제 수량별 재고 관리 기능은 없으며 주문 활성 상태를 온라인 주문 가능으로 표시한다. 품절 시 주문을 중지하도록 운영자가 결제 설정을 변경해야 한다.
+- 상품 JSON-LD, 정가/판매가, ISBN, 사은품, 지역별 배송비, 정책과 상품별 직접 주문 링크 제공. 주문 폼의 `book`/`qty`는 제한된 상품 및 1~5 수량에만 적용된다. NICEPAY 결제와 동의 절차는 그대로 유지한다.
+- 읽기 전용 `/api/shop/catalog`, `/api/shop/quote?sku=book1&qty=2&region=jeju`는 공개 상품 가격과 지역별 합계만 반환한다. 주문 생성/승인이나 개인정보 처리 기능이 아니다.
+- Google Search Console: 쇼핑몰 사이트 소유권 확인 후 `https://shop.bitterbooks.com/sitemap.xml` 제출. Google Merchant Center: 웹사이트 소유권 확인 후 KR/KRW, 한국어, 무료 등록정보를 설정하고 `https://shop.bitterbooks.com/feeds/google.xml`을 예약 가져오기로 등록한다. 광고 캠페인은 설정하지 않는다. 피드는 해외/도서산간 배송비 오표시 방지를 위해 국내 최대 지역 추가비를 제출하며, 판매자 센터에서 한국 지역별 정확한 배송 설정이 가능한 경우 그 설정으로 대체하도록 조정한다. 스티커의 공식 GTIN/MPN이 있는 경우 실제 값만 등록한다. 이미지와 판매 조건 진단 결과에 따라 승인 여부를 확인한다.
+- OpenAI Business Hub: 신원/사업자 확인 후 한국(KR)/원화(KRW) 피드 지원 여부를 확인한다. `https://shop.bitterbooks.com/feeds/openai.jsonl`은 KR용 준비 데이터이며 현재 지원되는 국가 목록과 실제 승인 여부는 별도 확인이 필요하다. 검색용 카탈로그 등록과 결제 연동은 별개다. 광고 및 ChatGPT 내 직접 결제는 비활성 상태이며 브라우저를 통한 자사몰 구매를 사용한다. 공식적인 결제 연동 승인과 PG 지원 없이는 직접 결제 자격을 활성화하지 않는다.
+- 검색엔진은 공개 상품 정보만 크롤링하도록 한다. 관리자 인증, 주소 조회, 배송비/결제금액 검증, 주문 승인/서명 및 요청 제한은 유지한다. 크롤러 허용 설정은 인증이나 요청 제한을 우회하지 않으며, Cloudflare에서 검색용 봇 접근이 실제 허용인지 별도 점검한다.
+- 검증: `node --test tests/*.test.mjs`.

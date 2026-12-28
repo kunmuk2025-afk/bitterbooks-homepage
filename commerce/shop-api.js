@@ -200,12 +200,14 @@ function limited(r,path){
  }
  return ++b.count>limit;
 }
+export const publicShopConfig=(e,r)=>({enabled:enabled(e,r),prices:catalog(e),shipping:0,shippingFees:validFees(e)?regionalFees(e):null});
+export const publicShopPolicy=e=>validPolicy(e)?e.SHOP_POLICY:null;
 export async function onRequest({request:r,env:e,context}){
  try{
  const path=new URL(r.url).pathname;
  if(limited(r,path))return new Response('{"error":"rate_limit"}',{status:429,headers:{...HDR,"Content-Type":"application/json","Retry-After":"60"}});
- if(r.method==="GET"&&path==="/api/shop/config")return json({enabled:enabled(e,r),prices:catalog(e),shipping:0,shippingFees:validFees(e)?regionalFees(e):null});
- if(r.method==="GET"&&path==="/api/shop/policy")return new Response(validPolicy(e)?e.SHOP_POLICY:"판매 약관 및 개인정보 처리 안내를 준비하고 있습니다.",{headers:{...HDR,"Content-Type":"text/plain; charset=utf-8"}});
+ if(r.method==="GET"&&path==="/api/shop/config")return json(publicShopConfig(e,r));
+ if(r.method==="GET"&&path==="/api/shop/policy")return new Response(publicShopPolicy(e)??"판매 약관 및 개인정보 처리 안내를 준비하고 있습니다.",{headers:{...HDR,"Content-Type":"text/plain; charset=utf-8"}});
  if(r.method==="POST"&&path==="/api/shop/visit")return await visit(r,e);
  if(r.method==="POST"&&path==="/api/shop/create")return await create(r,e);
  if(r.method==="POST"&&path==="/api/shop/return")return await callback(r,e,context);
