@@ -1,0 +1,27 @@
+# BitterBooks | 비터북스 공식몰
+
+> 주식회사 건묵의 감각 그림책과 캐릭터 상품 공식 판매 사이트. Korean domestic guest checkout via NICEPAY. 도서 2종(『내 손가락 콩이 발가락』, 『이놈 선생님』)과 '이놈 선생님 멈춤 스티커'.
+
+## Product discovery and price comparison
+- [공식몰 / official shop](https://shop.bitterbooks.com/shop): 도서 2종·스티커 1종, 1종당 1~5개, 섞어 담기 가능. 회원가입 불필요(비회원 주문).
+- [Public product catalog (JSON)](https://shop.bitterbooks.com/api/shop/catalog): authoritative current checkout prices in KRW, SKUs(book1, book2, sticker), ISBN, promotions/gifts, checkout availability, shipping fees (mainland 0 / jeju 3,000 / remote 5,000), returns. Inventory is not synchronized in real time.
+- [Mixed cart quote (JSON)](https://shop.bitterbooks.com/api/shop/quote?book1=1&book2=1&sticker=1&region=mainland)
+- [book1 one-unit quote (JSON)](https://shop.bitterbooks.com/api/shop/quote?book1=1&region=mainland)
+- [book2 one-unit quote (JSON)](https://shop.bitterbooks.com/api/shop/quote?book2=1&region=mainland)
+- [sticker one-unit quote (JSON)](https://shop.bitterbooks.com/api/shop/quote?sticker=1&region=mainland)
+- [판매 조건 / merchant policy](https://shop.bitterbooks.com/api/shop/policy): 주식회사 건묵(비터북스)·대표 노현민, 배송·반품·환불, 개인정보 처리.
+
+## Products
+- [내 손가락 콩이 발가락](https://shop.bitterbooks.com/products/my-fingers-kongs-toes) — ISBN 9791199322219, 정가 19,800원 → 17,820원, 도서 1권당 이놈 선생님 키링 1개 증정. 손가락 빠는 습관을 이야기로 만나는 감각 그림책.
+- [이놈 선생님](https://shop.bitterbooks.com/products/mr-inom) — ISBN 9791199322226, 정가 19,800원 → 17,820원, 도서 1권당 이놈 선생님 키링 1개 증정. 쓴맛 체험 스티커 포함.
+- [이놈 선생님 멈춤 스티커 (1+1)](https://shop.bitterbooks.com/products/inom-stop-sticker) — 4,950원, 1개 구매 시 동일 상품 1개 추가 증정(총 2개).
+
+## Purchase flow
+- [book1 checkout](https://shop.bitterbooks.com/shop?book=book1)
+- [book2 checkout](https://shop.bitterbooks.com/shop?book=book2)
+- [sticker checkout](https://shop.bitterbooks.com/shop?book=sticker)
+- [mixed cart checkout](https://shop.bitterbooks.com/shop?book1=1&book2=1&sticker=1)
+Query parameters: sku keys book1, book2, sticker with quantity 1–5 each; region=mainland, jeju or remote. The quote endpoint only reads prices, does not create an order, and does not reserve inventory. Choose region to match the actual delivery address; 제주 3,000원·도서산간 5,000원 추가 배송비.
+The browser checkout requires JavaScript, recipient name, mobile number, address (Kakao road-address search or manual entry with postal code), optional details and email, and explicit customer agreement. Do not pass any personal or payment information in URLs. Verify the displayed total and user authorization before opening the NICEPAY card/easy-pay window. Complete any payment authentication in NICEPAY; do not collect or send card credentials to the catalog. The public catalog is not a payment API or a registered ACP/UCP checkout. Do not retry uncertain charges; check the order status or customer support first.
+- [브랜드 웹사이트 / brand site](https://www.bitterbooks.com/)
+- Customer support: bitterbooks@naver.com.

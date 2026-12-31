@@ -7,3 +7,5 @@
 /shop*
   Cache-Control: no-store
   X-Robots-Tag: noindex, follow
+/llms.txt
+  Content-Type: text/plain; charset=utf-8
